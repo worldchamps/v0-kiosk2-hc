@@ -5,7 +5,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const { EventEmitter } = require('node:events')
 
-function harness(property = 'property2', bounds = { x: -1280, y: 20, width: 1280, height: 720 }, { fsImpl, userData = '', shellThrows = false } = {}) {
+function harness(property = 'property2', bounds = { x: -1280, y: 20, width: 1280, height: 720 }, { fsImpl, userData = '', shellThrows = false, deferClose = false } = {}) {
   const shell = []
   const windows = [], timers = new Set(), intervals = new Set(), ipcMain = new EventEmitter()
   class Window extends EventEmitter {
@@ -23,10 +23,12 @@ function harness(property = 'property2', bounds = { x: -1280, y: 20, width: 1280
     isVisible() { return this.visible }
     showInactive() { this.visible = true }
     hide() { this.visible = false }
-    close() { if (this.options.closable !== false) this.destroy() }
+    // Real Electron finishes close() a few tens of ms later; deferClose keeps that gap open.
+    close() { if (this.options.closable === false) return; this.closeCount = (this.closeCount || 0) + 1; if (!deferClose) this.destroy() }
     destroy() { this.destroyed = true; this.emit('closed') }
     focus() { this.focusCount++ }
-    setAlwaysOnTop() {} setVisibleOnAllWorkspaces() {} moveTop() {} setIgnoreMouseEvents() {}
+    setAlwaysOnTop() {} setVisibleOnAllWorkspaces() {} setIgnoreMouseEvents() {}
+    moveTop() { if (this.closeCount) throw Error('0xc000041d: moveTop on a closing window'); this.moveTopCount = (this.moveTopCount || 0) + 1 }
   }
   const context = { Buffer, module: { exports: {} }, __dirname: path.join(__dirname, '../electron'), global: {},
     process: { env: { NODE_ENV: 'production', KIOSK_PROPERTY_ID: property } }, console: { log() {}, error() {} },
@@ -162,4 +164,44 @@ test('a blocked PowerShell probe never stops the Kariv banner from starting', ()
   const h = harness('property2', undefined, { shellThrows: true })
   assert.equal(h.button.visible, true)
   assert.equal(h.api.isIdleButtonSender(h.button.webContents), true)
+})
+
+test('back from the Kariv popup never re-raises the closing window, then the banner returns', () => {
+  for (const channel of ['checkin-complete', 'close-popup']) {
+    const h = harness('property2', undefined, { deferClose: true })
+    h.send('overlay-button-clicked')
+    const popup = h.windows[1]
+    popup.webContents.emit('did-finish-load')
+    h.tick()
+    assert(popup.moveTopCount > 0, 'open popup stays on top')
+    h.send(channel, popup)
+    assert.equal(popup.closeCount, 1)
+    assert.equal(h.intervals.size, 0, 'keeper stopped before the window is torn down')
+    assert.equal(h.api.getKioskPopup(), null, 'remote recovery cannot target the closing popup')
+    h.tick(); h.send(channel, popup) // a second tap during the close gap is ignored
+    popup.webContents.emit('did-finish-load') // late load cannot restart the keeper on the closing popup
+    h.tick()
+    assert.equal(popup.closeCount, 1)
+    popup.destroy()
+    assert.equal(h.api.getKioskPopup(), null)
+    assert.equal(h.api.isIdleButtonSender(h.button.webContents), true)
+    assert.equal(h.intervals.size, 1)
+    h.tick()
+  }
+})
+
+test('a popup whose close never completes is destroyed and the banner returns without an admin', () => {
+  const h = harness('property2', undefined, { deferClose: true })
+  h.send('overlay-button-clicked')
+  const popup = h.windows[1]
+  popup.webContents.emit('did-finish-load')
+  h.send('checkin-complete', popup)
+  assert.equal(popup.isDestroyed(), false)
+  assert.equal(h.api.isIdleButtonSender(h.button.webContents), false)
+  assert.equal(h.timers.size, 1, 'close fallback armed')
+  h.timers.forEach(fn => fn())
+  assert.equal(popup.isDestroyed(), true)
+  assert.equal(h.timers.size, 0)
+  assert.equal(h.api.isIdleButtonSender(h.button.webContents), true)
+  h.tick()
 })

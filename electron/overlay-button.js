@@ -52,14 +52,19 @@ function logVisibleWindows() {
 const CHECK_INTERVAL = 100
 // 팝업이 이 시간 안에 뜨지 않으면 닫고 상시 버튼으로 돌아간다(관리자 없이 복귀).
 const POPUP_LOAD_LIMIT = 45000
+// close()가 이 시간 안에 끝나지 않으면 강제로 없애 배너를 돌려놓는다(destroy는 즉시 끝나 틈이 없다).
+const POPUP_CLOSE_LIMIT = 3000
 const topmostSet = new WeakSet()
+// 닫히는 중인 창은 순서를 건드리지 않는다. close() 후 실제 파기까지 수십 ms 동안 moveTop이 들어가면
+// Electron 28이 0xc000041d로 통째로 종료됐다(카리브 '돌아가기' 4회, 2026-10-30~12-03 이벤트 로그).
+const closingWindows = new WeakSet()
 
 /**
  * Electron 고급 메서드로 최상위 유지
  * screen-saver 레벨은 대부분의 키오스크 프로그램보다 높은 우선순위
  */
 function keepOnTopAggressive(window) {
-  if (!window || window.isDestroyed()) return
+  if (!window || window.isDestroyed() || closingWindows.has(window)) return
 
   // 레벨 설정은 창마다 한 번만 하고, 순서 복구는 moveTop으로 한다.
   if (!topmostSet.has(window)) {
@@ -234,6 +239,7 @@ function createKioskPopup() {
   popup.webContents.once("did-finish-load", () => clearTimeout(loadWatchdog))
 
   kioskPopup.webContents.on("did-finish-load", () => {
+    if (closingWindows.has(popup)) return
     kioskPopup.webContents.setZoomFactor(0.7)
     kioskPopup.focus()
     keepOnTopAggressive(kioskPopup)
@@ -323,8 +329,24 @@ for (const channel of ["checkin-complete", "close-popup"]) {
   ipcMain.on(channel, event => {
     if (!isWindowEvent(event, kioskPopup)) return
     logPopup(`[OVERLAY_POPUP] ${channel}`)
-    kioskPopup.close()
+    closeKioskPopup()
   })
+}
+
+// 최상위 유지 타이머를 먼저 멈춘 뒤 닫는다. 순서를 바꾸면 위의 종료 충돌이 다시 생긴다.
+function closeKioskPopup() {
+  const popup = kioskPopup
+  if (!popup || popup.isDestroyed() || closingWindows.has(popup)) return
+  closingWindows.add(popup)
+  stopTopmostKeeper()
+  const fallback = setTimeout(() => {
+    if (popup.isDestroyed()) return
+    logPopup("[OVERLAY_POPUP] close timeout, destroying popup")
+    popup.destroy()
+  }, POPUP_CLOSE_LIMIT)
+  fallback.unref?.()
+  popup.once("closed", () => clearTimeout(fallback))
+  popup.close()
 }
 
 module.exports = {
@@ -332,7 +354,8 @@ module.exports = {
   createKioskPopup,
   destroyOverlayButton,
   readPopupLogUpdate,
-  getKioskPopup: () => kioskPopup && !kioskPopup.isDestroyed() ? kioskPopup : null,
+  // 닫히는 중인 팝업은 원격 복구·상태 조회 대상으로 내주지 않는다.
+  getKioskPopup: () => kioskPopup && !kioskPopup.isDestroyed() && !closingWindows.has(kioskPopup) ? kioskPopup : null,
   isIdleButtonSender: sender => !!overlayButton && !overlayButton.isDestroyed() &&
     overlayButton.isVisible() && !kioskPopup && overlayButton.webContents === sender,
 }
