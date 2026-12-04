@@ -3,12 +3,34 @@ const path = require("node:path")
 const { spawnSync } = require("node:child_process")
 const { check } = require("../../electron/update-protocol")
 
+const GCLOUD_TOKEN = '"C:\\Program Files (x86)\\Google\\Cloud SDK\\google-cloud-sdk\\bin\\gcloud.cmd" auth print-access-token --quiet'
+const CLI_TIMEOUT_MS = 30000
+
+// A timeout ends only cmd.exe; Windows leaves gcloud's python child running
+// (2026-12-04: an orphan ran for 7 hours). Kill only that python: the dead cmd's
+// PID can be reused, so also require gcloud.py and a start after our spawn. No /T.
+function killChildren(pid, startedAt, run = spawnSync) {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isFinite(startedAt)) return
+  const since = new Date(startedAt - 1000).toISOString()
+  run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+    "$since = [datetime]'" + since + "'; Get-CimInstance Win32_Process -Filter \"ParentProcessId=" + pid + " AND Name='python.exe'\" | " +
+    "Where-Object { $_.CommandLine -match 'gcloud\\.py' -and $_.CreationDate -ge $since } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"],
+  { windowsHide: true, timeout: 15000, stdio: "ignore" })
+}
+
 // Deployment workstation only. CLI credentials never go to installers/devices.
-function cliToken(kind) {
-  const options = { encoding: "utf8", windowsHide: true }
+// No stdin: a CLI that wants a login prompt fails fast instead of waiting forever.
+function cliToken(kind, run = spawnSync, timeout = CLI_TIMEOUT_MS) {
+  const options = { encoding: "utf8", windowsHide: true, timeout, stdio: ["ignore", "pipe", "pipe"] }
+  const startedAt = Date.now()
   const result = kind === "github"
-    ? spawnSync(process.env.GH_BIN || "C:/Program Files/GitHub CLI/gh.exe", ["auth", "token"], options)
-    : spawnSync('"C:\\Program Files (x86)\\Google\\Cloud SDK\\google-cloud-sdk\\bin\\gcloud.cmd" auth print-access-token --quiet', { ...options, shell: true })
+    ? run(process.env.GH_BIN || "C:/Program Files/GitHub CLI/gh.exe", ["auth", "token"], options)
+    : run(GCLOUD_TOKEN, { ...options, shell: true })
+  if (result.error?.code === "ETIMEDOUT") {
+    if (kind !== "github") killChildren(result.pid, startedAt, run)
+    check(false, kind + " CLI did not answer in " + timeout / 1000 + "s; log in from a visible terminal")
+  }
+  check(!result.error, kind + " CLI could not start")
   check(result.status === 0 && result.stdout.trim(), kind + " CLI login required")
   return result.stdout.trim()
 }
@@ -51,4 +73,4 @@ function database(config) {
     },
   }
 }
-module.exports = { cliToken, cloudFetch, loadConfig, database }
+module.exports = { cliToken, killChildren, cloudFetch, loadConfig, database }
