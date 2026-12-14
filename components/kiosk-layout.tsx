@@ -72,6 +72,7 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
   const [onSiteCardIdle, setOnSiteCardIdle] = useState(false)
   const [error, setError] = useState("")
   const [lookupError, setLookupError] = useState(false)
+  const [roomPending, setRoomPending] = useState(false)
   const [checkInPending, setCheckInPending] = useState(false)
   const [remoteKeyBusy, setRemoteKeyBusy] = useState(false)
   const [deliveringCard, setDeliveringCard] = useState(false)
@@ -125,6 +126,7 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
     setRevealedInfo({ roomNumber: "", password: "", floor: "" })
     setError("")
     setLookupError(false)
+    setRoomPending(false)
     setCheckInPending(false)
     setAdminOverride(false)
     setShowPropertyMismatch(false)
@@ -303,6 +305,7 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
     if (remoteKeyBusy || (paymentSession.isActive && !paymentInterrupted) || checkInSubmitting.current || checkInPending || lookupSubmitting.current) return
 
     stopAllAudio(false)
+    setRoomPending(false)
 
     const targetScreen =
       !isPopupMode && (screen === "idle" || screen === "standby") ? "onSiteReservation" : screen
@@ -362,6 +365,7 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
     setLoading(true)
     setError("")
     setLookupError(false)
+    setRoomPending(false)
 
     try {
       const response = await fetch(
@@ -393,7 +397,9 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
         setRedirectTarget(redirect)
         setShowPropertyRedirect(true)
       } else {
-        if (kioskScope?.building) setError(buildingRestrictionMessage(kioskScope.building))
+        // The red "other building" notice would contradict "your booking exists, room pending".
+        if (kioskScope?.building && data.roomPending !== true) setError(buildingRestrictionMessage(kioskScope.building))
+        setRoomPending(data.roomPending === true)
         setCurrentScreen("reservationNotFound")
       }
     } catch (err) {
@@ -415,7 +421,7 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
     }
 
     const data = await response.json()
-    return { reservations: getReservations(data), redirect: getRedirect(data) }
+    return { reservations: getReservations(data), redirect: getRedirect(data), roomPending: data.roomPending === true }
   }
 
   const handleScanReservationQr = async () => {
@@ -428,6 +434,7 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
 
     lookupSubmitting.current = true
     setLookupError(false)
+    setRoomPending(false)
     setLoading(true)
     setError("")
 
@@ -438,7 +445,7 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
       }
 
       const reservationId = parseReservationQrValue(scanResult.value)
-      const { reservations, redirect } = await findReservationById(reservationId)
+      const { reservations, redirect, roomPending: pending } = await findReservationById(reservationId)
 
       if (reservations.length === 1) {
         setGuestName(reservations[0].guestName || "")
@@ -452,7 +459,8 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
         setRedirectTarget(redirect)
         setShowPropertyRedirect(true)
       } else {
-        if (kioskScope?.building) setError(buildingRestrictionMessage(kioskScope.building))
+        if (kioskScope?.building && !pending) setError(buildingRestrictionMessage(kioskScope.building))
+        setRoomPending(pending)
         setCurrentScreen("reservationNotFound")
       }
     } catch (err) {
@@ -781,11 +789,12 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
 
         {currentScreen === "reservationNotFound" && (
           <ReservationNotFound
-            onRecheck={() => { setError(""); setLookupError(false); setCurrentScreen("reservationConfirm") }}
+            onRecheck={() => { setError(""); setLookupError(false); setRoomPending(false); setCurrentScreen("reservationConfirm") }}
             onNavigate={handleNavigate}
             kioskLocation={kioskLocation}
             isPopupMode={isPopupMode}
             lookupFailed={lookupError}
+            roomPending={roomPending}
           />
         )}
       </div>

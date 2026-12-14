@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { AlertCircle } from "lucide-react"
+import { AlertCircle, Clock } from "lucide-react"
 import { getCurrentDateKST, formatDateKorean } from "@/lib/date-utils"
 import { type KioskLocation, getLocationTitle } from "@/lib/location-utils"
 import { playAudio } from "@/lib/audio-utils"
@@ -15,6 +15,8 @@ interface ReservationNotFoundProps {
   kioskLocation: KioskLocation
   isPopupMode?: boolean
   lookupFailed?: boolean
+  // The booking exists but the manager has not assigned a room yet.
+  roomPending?: boolean
 }
 
 export default function ReservationNotFound({
@@ -23,18 +25,21 @@ export default function ReservationNotFound({
   kioskLocation,
   isPopupMode = false,
   lookupFailed = false,
+  roomPending = false,
 }: ReservationNotFoundProps) {
   const today = getCurrentDateKST()
   const formattedDate = formatDateKorean(today)
 
   const locationTitle = getLocationTitle(kioskLocation)
+  const pending = roomPending && !lookupFailed
 
   const [countdown, setCountdown] = useState(30)
   const countdownIntervalRef = useRef<NodeJS.Timeout | null>(null)
   const redirectTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
-    if (!lookupFailed) playAudio("RESERVATION_NOT_FOUND")
+    // "Not found" audio would contradict the room-pending message.
+    if (!lookupFailed && !roomPending) playAudio("RESERVATION_NOT_FOUND")
 
     // Start countdown
     countdownIntervalRef.current = setInterval(() => {
@@ -101,19 +106,19 @@ export default function ReservationNotFound({
       <div className="kiosk-content-container">
         <div>
           <h1 className="kiosk-title">{locationTitle}</h1>
-          <div className="kiosk-highlight">{lookupFailed ? "예약 조회 연결 오류" : "예약 확인 불가"}</div>
+          <div className="kiosk-highlight">{lookupFailed ? "예약 조회 연결 오류" : pending ? "객실 배정 대기" : "예약 확인 불가"}</div>
         </div>
 
         <div className="w-full mt-6">
           <Card className="w-full">
             <CardContent className="p-6 flex flex-col items-start justify-start space-y-4">
-              <AlertCircle className="h-16 w-16 text-red-500" />
+              {pending ? <Clock className="h-16 w-16 text-amber-500" /> : <AlertCircle className="h-16 w-16 text-red-500" />}
 
-              <p className="text-left text-lg font-medium text-red-500">
-                {lookupFailed ? "예약 조회를 완료하지 못했습니다. 예약이 없는 것으로 확인된 것은 아닙니다." : `오늘(${formattedDate}) 예약이 확인되지 않았습니다.`}
+              <p className={`text-left text-lg font-medium ${pending ? "text-amber-600" : "text-red-500"}`}>
+                {lookupFailed ? "예약 조회를 완료하지 못했습니다. 예약이 없는 것으로 확인된 것은 아닙니다." : pending ? "예약은 확인되었으나, 아직 객실이 배정되지 않았습니다." : `오늘(${formattedDate}) 예약이 확인되지 않았습니다.`}
               </p>
 
-              <p className="text-left text-gray-600">{lookupFailed ? "잠시 후 다시 확인하거나 관리자에게 문의해주세요. 010-5126-4644" : "다른 날짜에 예약하셨거나, 이름이 다르게 등록되었을 수 있습니다."}</p>
+              <p className="text-left text-gray-600">{lookupFailed ? "잠시 후 다시 확인하거나 관리자에게 문의해주세요. 010-5126-4644" : pending ? "관리자가 객실을 배정하면 체크인하실 수 있습니다. 잠시 후 다시 확인하거나 관리자에게 문의해주세요. 010-5126-4644" : "다른 날짜에 예약하셨거나, 이름이 다르게 등록되었을 수 있습니다."}</p>
 
               <p className="text-left text-sm text-gray-500">{countdown}초 후 자동으로 처음 화면으로 돌아갑니다</p>
             </CardContent>

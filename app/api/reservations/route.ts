@@ -5,6 +5,9 @@ import { getCurrentDateKST, normalizeDate, resolveReservationSheetDateTime } fro
 import { getPropertyFromReservation } from "@/lib/property-utils"
 import { type KioskScope, getKioskScope, isRoomInBuilding, kioskForReservation } from "@/lib/kiosk-scope"
 
+const isBeachStay = (property: string | null, place: string) =>
+  property === "property1" || property === "property3" || (!property && /비치|BEACH/i.test(place))
+
 const normalizeGuestName = (value: unknown) => {
   const name = String(value ?? "").normalize("NFC").replace(/[\u200B-\u200D\uFEFF]/g, "").trim().replace(/\s+/g, " ").toLocaleLowerCase("en-US")
   return /^[가-힣\s]+$/.test(name) ? name.replace(/\s/g, "") : name
@@ -48,7 +51,8 @@ export async function GET(request: NextRequest) {
     const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
     // Kiosks holding this guest's current or upcoming stays. Only the destination
     // is returned; other kiosks' reservation details never leave this server.
-    const elsewhere = new Map<string, { target: KioskScope | null; near: boolean }>()
+    const elsewhere = new Map<string, { target: KioskScope | null; near: boolean; arrived: boolean }>()
+    let pendingStays = 0
 
     for (const row of rows) {
       const rowGuestName = row[SHEET_COLUMNS.GUEST_NAME] || ""
@@ -81,7 +85,7 @@ export async function GET(request: NextRequest) {
         // Same normalization as the PMS sheet fixer: "Checked-in", "checked in", ...
         const checkedIn = checkInStatus.toLowerCase().replace(/[-_\s]+/g, " ").trim() === "checked in"
         if (checkedIn && !(checkOutDate && checkOutDate < today)) {
-          elsewhere.set("unknown", { target: null, near: false })
+          elsewhere.set("unknown", { target: null, near: false, arrived: false })
         }
         continue
       }
@@ -102,8 +106,15 @@ export async function GET(request: NextRequest) {
         const readable = !!checkInDate && !!checkOutDate
         if (!readable || today <= checkOutDate) {
           const target = readable ? kioskForReservation(detectedProperty, roomNumber) : null
-          const key = target ? `${target.property}:${target.building}` : "unknown"
-          elsewhere.set(key, { target, near: checkInDate <= tomorrow || !!elsewhere.get(key)?.near })
+          // A beach stay with no room yet: the booking exists, only the building is undecided.
+          // Any digit means a room was entered (e.g. "A101호"); a malformed room is not "pending".
+          const roomPending = readable && !target && !/\d/.test(roomNumber) && isBeachStay(detectedProperty, place)
+          if (roomPending) pendingStays++
+          const key = target ? `${target.property}:${target.building}` : roomPending ? "roomPending" : "unknown"
+          const previous = elsewhere.get(key)
+          // Arrived: the stay has started and it is not yet checkout day (a no-show row ends there).
+          const arrived = checkInDate <= today && today < checkOutDate
+          elsewhere.set(key, { target, near: checkInDate <= tomorrow || !!previous?.near, arrived: arrived || !!previous?.arrived })
         }
         continue
       }
@@ -131,16 +142,23 @@ export async function GET(request: NextRequest) {
     }
 
     // Guide only to a single certain kiosk: same-name guests at different
-    // kiosks or an unassigned beach room fall back to "not found".
+    // kiosks fall back to "not found"; an unassigned beach room is "room pending" below.
     const lookedUp = normalizedGuestName !== null || !!reservationId
     const [only] = elsewhere.values()
-    const redirect = lookedUp && reservations.length === 0 && elsewhere.size === 1 && only.near ? only.target : null
+    const single = lookedUp && reservations.length === 0 && elsewhere.size === 1
+    const redirect = single && only.near ? only.target : null
+    // The guest's one stay has started but has no room yet: say so instead of "not found",
+    // only on beach kiosks (elsewhere the guest would wait at the wrong property).
+    // Two unassigned same-name stays are ambiguous. Only a flag leaves this server.
+    const beachKiosk = scope.property === "property1" || scope.property === "property3"
+    const roomPending = beachKiosk && single && elsewhere.has("roomPending") && only.arrived && pendingStays === 1
 
     console.log("[v0] Total reservations found:", reservations.length)
 
     return NextResponse.json({
       reservations,
       redirect,
+      roomPending,
     })
   } catch (error) {
     console.error("Error fetching reservations:", error)

@@ -290,11 +290,17 @@ test("a wrong-kiosk lookup names only the one kiosk holding the guest's stay, wi
     guest("C105", "Broken", { to: "bad" }), guest("D211", "Broken"), guest("C105", "Unreadable", { from: "bad" }),
     guest("A131", "Staying", { from: "26.09.05", status: " checked-in " }), guest("D211", "Staying"),
     guest("A131", "Left", { from: "26.09.01", to: "26.09.02", status: "Checked In" }), guest("D211", "Left"),
-    guest("B121", "Rebooked", { status: "Cancelled" }), guest("D211", "Rebooked")]
+    guest("B121", "Rebooked", { status: "Cancelled" }), guest("D211", "Rebooked"),
+    guest("", "Pending CD", { place: "비치 C,D동" }), guest("미정", "Pending Beach", { place: "더비치스테이" }),
+    guest("", "Pending Twin", { place: "비치 A,B동" }), guest("D211", "Pending Twin"),
+    guest("", "Pending Broken", { place: "비치 A,B동", from: "bad" }), guest("", "Mystery", { place: "기타" }),
+    guest("", "Pending Done", { place: "비치 A,B동", status: "Checked In" }),
+    guest("A101호", "Odd Room", { place: "비치 A,B동" }), guest("101", "Digits Only", { place: "비치 A,B동" }),
+    guest("", "Pending Pair", { place: "비치 A,B동" }), guest("", "Pending Pair", { place: "비치 C,D동", from: "26.09.20", to: "26.09.21" })]
 
   const beachA = harness("A")
   beachA.rows.splice(0, beachA.rows.length, ...rows)
-  assert.deepEqual(await lookup(beachA, "name=D%20Guest"), { reservations: [], redirect: { property: "property1", building: "D" } })
+  assert.deepEqual(await lookup(beachA, "name=D%20Guest"), { reservations: [], redirect: { property: "property1", building: "D" }, roomPending: false })
   assert.deepEqual((await lookup(beachA, "reservationId=id-B121")).redirect, { property: "property3", building: "B" })
   assert.deepEqual((await lookup(beachA, "name=Camp%20Guest")).redirect, { property: "property4", building: null })
   assert.deepEqual((await lookup(beachA, "name=Kariv%20Guest")).redirect, { property: "property2", building: null })
@@ -310,6 +316,17 @@ test("a wrong-kiosk lookup names only the one kiosk holding the guest's stay, wi
     assert.equal((await lookup(beachA, query)).redirect, null, query)
   }
   assert.equal((await lookup(beachA, "name=D%20Guest", "2026-09-08")).redirect, null)
+  // A beach booking with no room yet that starts today (or already started): "room pending", no details.
+  for (const name of ["Unassigned", "Pending%20CD", "Pending%20Beach"]) {
+    assert.deepEqual(await lookup(beachA, `name=${name}`), { reservations: [], redirect: null, roomPending: true }, name)
+  }
+  // Arriving a day early, checkout day (a no-show row), gone, ambiguous (incl. two unassigned stays), unreadable,
+  // checked in, a room entered in another format, not a beach stay, assigned, or no query: no claim.
+  for (const today of ["2026-09-05", "2026-09-07", "2026-09-08"]) assert.equal((await lookup(beachA, "name=Unassigned", today)).roomPending, false, today)
+  for (const query of ["name=Pending%20Twin", "name=Pending%20Pair", "name=Pending%20Broken", "name=Mystery", "name=Pending%20Done",
+    "name=Odd%20Room", "name=Digits%20Only", "name=D%20Guest", "name=A%20Guest", "name=Nobody", "", "name=Camp%20Guest"]) {
+    assert.equal((await lookup(beachA, query)).roomPending, false, query)
+  }
   const here = await lookup(beachA, "name=A%20Guest")
   assert.equal(here.reservations[0].roomNumber, "A131"); assert.equal(here.redirect, null)
 
@@ -332,10 +349,15 @@ test("a wrong-kiosk lookup names only the one kiosk holding the guest's stay, wi
   const beachC = harness("C", "property1")
   beachC.rows.splice(0, beachC.rows.length, ...rows)
   assert.deepEqual((await lookup(beachC, "name=D%20Guest")).redirect, { property: "property1", building: "D" })
+  assert.equal((await lookup(beachC, "name=Unassigned")).roomPending, true) // A/B booking, unassigned: same answer at a C/D kiosk
+  // Camp/Kariv kiosks never say "room pending": the guest would wait at the wrong property.
+  assert.equal((await lookup(camp, "name=Unassigned")).roomPending, false)
 
   const kariv = harness("", "property2")
   kariv.rows.splice(0, kariv.rows.length, ...rows)
   assert.deepEqual((await lookup(kariv, "name=A%20Guest")).redirect, { property: "property3", building: "A" })
+  assert.equal((await lookup(kariv, "name=Unassigned")).roomPending, false)
+  assert.equal((await lookup(beachCD, "name=Unassigned")).roomPending, true) // A/B booking at the C/D kiosk with no building set
   const karivHere = await lookup(kariv, "name=Kariv%20Guest")
   assert.equal(karivHere.reservations.length, 1); assert.equal(karivHere.redirect, null)
 })

@@ -915,6 +915,23 @@ test('lookup connectivity failure uses different wording and never plays reserva
   h.render({ kioskLocation: 'B', lookupFailed: true, onNavigate() {}, onRecheck() {} }); for (const effect of h.effects) effect();
   assert(h.visible('예약 조회 연결 오류')); assert(!h.visible('다른 날짜에 예약')); assert.deepEqual(audio, []);
 });
+test('room-pending lookup says the booking exists, skips not-found audio, and returns to the first screen after 30 seconds', () => {
+  const audio = [], timers = [], navigated = [];
+  const h = load('components/reservation-not-found.tsx', { '@/lib/date-utils': { getCurrentDateKST: () => '2026-09-10', formatDateKorean: x => x },
+    '@/lib/location-utils': { getLocationTitle: () => 'B' }, '@/lib/audio-utils': { playAudio: key => audio.push(key) }, '@/lib/property-utils': {} },
+    { setInterval() {}, clearInterval() {}, setTimeout(fn, ms) { timers.push({ fn, ms }) }, clearTimeout() {} });
+  h.render({ kioskLocation: 'B', roomPending: true, onNavigate: screen => navigated.push(screen), onRecheck() {} }); for (const effect of h.effects) effect();
+  assert(h.visible('객실 배정 대기')); assert(h.visible('아직 객실이 배정되지 않았습니다')); assert(h.visible('010-5126-4644'));
+  assert(!h.visible('예약 확인 불가')); assert(!h.visible('다른 날짜에 예약')); assert.deepEqual(audio, []);
+  // Unattended: no one has to touch the screen for it to go back.
+  assert.equal(timers[0].ms, 30000); timers[0].fn(); assert.deepEqual(navigated, ['standby']);
+  // A failed lookup never claims the booking exists.
+  const failed = load('components/reservation-not-found.tsx', { '@/lib/date-utils': { getCurrentDateKST: () => '2026-09-10', formatDateKorean: x => x },
+    '@/lib/location-utils': { getLocationTitle: () => 'B' }, '@/lib/audio-utils': { playAudio() {} }, '@/lib/property-utils': {} },
+    { setInterval() {}, clearInterval() {}, setTimeout() {}, clearTimeout() {} });
+  failed.render({ kioskLocation: 'B', roomPending: true, lookupFailed: true, onNavigate() {}, onRecheck() {} });
+  assert(failed.visible('예약 조회 연결 오류')); assert(!failed.visible('객실 배정 대기'));
+});
 test('card cancellation PATCH failure keeps proof and retries only the record, never the terminal cancellation', async () => {
   const localStorage = storage(); let physicalCalls = 0, patches = 0;
   const reservationId = `ONSITE-${randomUUID()}`, proof = { paymentKey: 'test', signature: 'test' };
@@ -1451,6 +1468,28 @@ test('name and QR lookups at the wrong kiosk show the server-named kiosk from on
       assert.equal(h.component('property-redirect-dialog'), undefined); assert(h.component('on-site-reservation'));
     }
   }
+});
+test('name and QR lookups pass only a strict server room-pending flag to the not-found screen and clear it on retry', async () => {
+  for (const [roomPending, shown] of [[true, true], ['true', false], [1, false], [undefined, false]]) {
+    for (const start of [props => props.onCheckReservation('QA'), props => props.onScanReservationQr()]) {
+      let next = { reservations: [], redirect: null, roomPending };
+      const h = await kiosk({ lookup: async () => ({ ok: true, json: async () => next }) });
+      await start(h.component('reservation-confirm').props); await h.settle();
+      assert.equal(h.component('reservation-not-found').props.roomPending, shown, JSON.stringify(roomPending));
+      // The red "this building only" notice would contradict "your booking exists".
+      assert.equal(h.visible('B only'), !shown, JSON.stringify(roomPending));
+      if (!shown) continue;
+      // A later lookup that finds nothing must not keep the old "room pending" message.
+      next = { reservations: [], redirect: null };
+      h.component('reservation-not-found').props.onRecheck(); h.render();
+      await h.component('reservation-confirm').props.onCheckReservation('QA'); await h.settle();
+      assert.equal(h.component('reservation-not-found').props.roomPending, false);
+    }
+  }
+  // A named kiosk wins over the flag.
+  const h = await kiosk({ lookup: async () => ({ ok: true, json: async () => ({ reservations: [], redirect: { property: 'property1', building: 'D' }, roomPending: true }) }) });
+  await h.component('reservation-confirm').props.onCheckReservation('QA'); await h.settle();
+  assert(h.component('property-redirect-dialog')); assert.equal(h.component('reservation-not-found'), undefined);
 });
 test('in an overlay popup, closing wrong-kiosk guidance closes the popup instead of opening on-site sale', async () => {
   const h = await kiosk({ search: '?popup=true&direct=reservationConfirm',
