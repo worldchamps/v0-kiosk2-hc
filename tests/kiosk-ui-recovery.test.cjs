@@ -15,6 +15,7 @@ function load(file, extra = {}, globals = {}) {
   const react = {
     useState(initial) { const i = index++; if (!(i in values)) values[i] = typeof initial === 'function' ? initial() : initial;
       return [values[i], v => values[i] = typeof v === 'function' ? v(values[i]) : v]; },
+    useMemo: fn => fn(),
     useRef(initial) { const i = index++; if (!(i in values)) values[i] = { current: initial }; return values[i]; },
     useEffect(fn) { renderEffects.push(fn); if (first) effects.push(fn); }, useCallback: fn => { callbacks.push(fn); return fn; },
     createContext: () => ({ Provider: 'Provider' }), useContext: () => undefined,
@@ -22,6 +23,7 @@ function load(file, extra = {}, globals = {}) {
   const deps = { react, 'react/jsx-runtime': { jsx: element, jsxs: element }, 'lucide-react': {},
     '@/lib/hardware-timeout': { hardwareCallWithin: async call => call() },
     '@/components/remote-key-listener': { RemoteKeyListener: 'RemoteKeyListener' },
+    '@/components/beach-room-guide': { default: 'BeachRoomGuide' },
     '@/components/check-in-card-progress': { default: 'CardProgress' },
     '@/lib/check-in-card': { checkCardBeforePayment: async () => {}, issueCheckInCard: async () => undefined, cardFailure: () => '카드 발급 실패' },
     '@/lib/on-site-preflight': { checkOnSiteBeforePayment: async () => {} },
@@ -1824,3 +1826,48 @@ test('room issuance reuses entry authentication, starts once, and defaults to UI
   assert.equal(calls[0].input.password, 'verified-test'); assert.equal(calls[0].input.confirmed, true);
   assert(h.visible('1.6초')); assert(h.visible('수령이 완료'));
 });
+
+for (const fault of ['corrupt image', 'decode timeout']) {
+  test('beach guide ' + fault + ' keeps the map, prints once and returns to standby', async () => {
+    const timers = [], exits = [], audio = []
+    let prints = 0
+    const h = load('components/check-in-complete.tsx', {
+      'next/image': { default: 'img' }, '@/lib/location-utils': { getBuildingZoomImagePath: () => '/old.png' },
+      '@/lib/printer-utils-unified': { getPrinterModel: () => 'fake', printReceipt: async () => { prints++; return true } },
+      '@/lib/audio-utils': { playCheckInGuide: (...args) => audio.push(args), stopAllAudio() {} },
+      '@/hooks/use-idle-timer': { useIdleTimer() {} }, '@/lib/property-utils': {},
+    }, { process: { env: {} }, setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length },
+      clearTimeout() {}, setInterval: () => 1, clearInterval() {}, fetch: () => assert.fail('must not replay check-in') })
+    const props = { guideScope: { property: 'property1', building: 'D' }, onNavigate: screen => exits.push(screen),
+      revealedInfo: { roomNumber: 'D211', password: 'QA1234', floor: '2' } }
+    h.render(props)
+    h.effects[0](); h.effects[1]()
+    for (const timer of timers.filter(t => t.ms === 1000)) timer.fn()
+    await new Promise(resolve => setImmediate(resolve))
+    h.render(props)
+    const wrapper = h.component('BeachRoomGuide').props
+    assert.equal(wrapper.scope, props.guideScope)
+    assert.equal(wrapper.room, 'D211')
+    assert.deepEqual(audio, [['D211', 'D', true]])
+    let timeout
+    const g = load('components/beach-room-guide.tsx', {
+      '../lib/beach-guide': load('lib/beach-guide.ts').exports,
+      '../lib/beach-guide-map': { drawGuide() { assert.fail('bad asset must not draw') } },
+    }, {
+      window: { setTimeout(fn) { timeout = fn }, clearTimeout() {} },
+      Image: class { decode() { return fault === 'corrupt image' ? Promise.reject(Error('bad')) : new Promise(() => {}) } },
+    })
+    const journey = g.exports.default(wrapper)
+    g.exports.Journey = journey.type
+    g.render(journey.props, 'Journey')
+    const dispose = g.effects[0]()
+    if (fault === 'decode timeout') timeout()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(g.render(journey.props, 'Journey'), wrapper.children)
+    assert.equal(g.component('img').props.src, '/building-d-zoom.png')
+    dispose()
+    assert.equal(prints, 1)
+    timers.find(t => t.ms === 25000).fn()
+    assert.deepEqual(exits, ['standby'])
+  })
+}

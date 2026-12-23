@@ -2,7 +2,7 @@ const PORT = /^COM[1-9]\d{0,2}$/i
 const { supportsCardKey } = require('./card-key-service')
 const { hardwareProfile, usesIntegratedCash } = require('./cash-device-profile')
 const FIELDS = [
-  'building',
+  'building', 'guideOrigin',
   'tossTransport', 'tossSerialPath', 'tossSerialBaudRate', 'tossWsUrl', 'tossPairingKey',
   'printerPort', 'acceptorPort', 'dispenserPort', 'bac2400Port', 'sam4sPrinterName', 'woosimPrinterName',
   'cardDispenserPort', 'cardDispenserAddress', 'cardDispenserEnabled',
@@ -18,6 +18,7 @@ function view(config) {
     pairingKeySet: Boolean(env.TOSS_FRONT_PAIRING_KEY),
     values: {
       building: ['property1', 'property3'].includes(config.property) ? env.KIOSK_BUILDING || '' : '',
+      guideOrigin: config.property === 'property1' ? env.KIOSK_GUIDE_ORIGIN || '' : '',
       tossTransport: env.TOSS_FRONT_TRANSPORT || 'auto',
       tossSerialPath: env.TOSS_FRONT_SERIAL_PATH || '',
       tossSerialBaudRate: env.TOSS_FRONT_SERIAL_BAUD_RATE || '115200',
@@ -38,6 +39,9 @@ function view(config) {
 
 function updatedConfig(config, input) {
   if (!config?.registered || !/^property[1-4]$/.test(config.property || '')) throw new Error('등록된 키오스크 설정을 확인할 수 없습니다.')
+  if (input && typeof input === 'object' && !Array.isArray(input) && !Object.hasOwn(input, 'guideOrigin')) {
+    input = { ...input, guideOrigin: view(config).values.guideOrigin }
+  }
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
     Object.keys(input).some(key => !FIELDS.includes(key)) || FIELDS.some(key => typeof input[key] !== 'string')) {
     throw new Error('장비 설정 형식이 올바르지 않습니다.')
@@ -45,6 +49,10 @@ function updatedConfig(config, input) {
   const values = Object.fromEntries(FIELDS.map(key => [key, input[key].trim()]))
   const buildings = config.property === 'property3' ? ['A', 'B'] : config.property === 'property1' ? ['', 'C', 'D'] : ['']
   if (!buildings.includes(values.building)) throw new Error('이 숙소에서 사용할 수 없는 판매 동입니다.')
+  if (values.guideOrigin && (config.property !== 'property1' ||
+    !['C1', 'C2', 'D1'].includes(values.guideOrigin) || (values.building && values.guideOrigin[0] !== values.building))) {
+    throw new Error('판매 동에 맞는 객실 안내 출발 위치를 선택해주세요.')
+  }
   const profile = hardwareProfile(config.property, config.env?.KIOSK_BUILDING, config.env)
   if (!profile) throw new Error('KIOSK_HARDWARE 장비 설정을 확인해주세요.')
   const cardSupported = supportsCardKey(config.property, values.building, { ...config.env, KIOSK_HARDWARE: profile })
@@ -94,6 +102,7 @@ function updatedConfig(config, input) {
   if (values.building !== (config.env?.KIOSK_BUILDING || '') && ['property1', 'property3'].includes(config.property)) {
     if (!env.KIOSK_HARDWARE) env.KIOSK_HARDWARE = profile
   }
+  if (config.property === 'property1') env.KIOSK_GUIDE_ORIGIN = values.guideOrigin
   if (values.building) env.KIOSK_START_LOCATION = values.building
   if (values.tossPairingKey) env.TOSS_FRONT_PAIRING_KEY = values.tossPairingKey
   if (cardSupported) {
@@ -142,7 +151,8 @@ function createDeviceSettings({ enabled, authorize, readConfig, writeConfig, lis
         const config = readConfig()
         const next = updatedConfig(config, input?.values)
         writeConfig(next)
-        if (['property1', 'property3'].includes(config.property) && next.env.KIOSK_BUILDING !== (config.env?.KIOSK_BUILDING || '')) restart()
+        const moved = (next.env.KIOSK_GUIDE_ORIGIN || '') !== (config.env?.KIOSK_GUIDE_ORIGIN || '')
+        if (['property1', 'property3'].includes(config.property) && (moved || next.env.KIOSK_BUILDING !== (config.env?.KIOSK_BUILDING || ''))) restart()
         return { success: true, restartRequired: true }
       } catch (error) { return failed(error) }
     },

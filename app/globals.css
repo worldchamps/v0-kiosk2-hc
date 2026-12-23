@@ -1,6 +1,8 @@
 /* Do Hyeon 폰트 추가 */
 @import url("https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap");
 
+@import "./beach-guide.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

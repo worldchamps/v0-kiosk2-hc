@@ -41,6 +41,7 @@ export default function DeviceSettings() {
       setCurrent(null)
       setValues(null)
       setMessage("장비 설정을 저장했습니다. 진행 중인 거래가 끝난 뒤 설치형 앱을 정상 종료하고 다시 실행하면 적용됩니다.")
+      if (values.guideOrigin !== current?.values?.guideOrigin) setMessage("객실 안내 출발 위치를 저장했습니다. 키오스크가 다시 시작됩니다.")
       if (values.building !== current?.building) setMessage("판매 동을 저장했습니다. 키오스크가 다시 시작됩니다.")
     } catch {
       setMessage("프로그램 업데이트나 다른 장비 작업 중입니다. 완료 후 다시 시도해주세요.")
@@ -68,12 +69,29 @@ export default function DeviceSettings() {
       {(current.property === "property1" || current.property === "property3") && <label className="block space-y-1">
         <span className="font-medium">판매 동</span>
         <select className="flex h-10 w-full rounded-md border px-3" value={values.building} disabled={busy}
-          onChange={event => set("building", event.target.value)}>
+          onChange={event => {
+            const next = event.target.value
+            set("building", next)
+            if (next && values.guideOrigin && values.guideOrigin[0] !== next) set("guideOrigin", "")
+          }}>
           {current.property === "property1" ? <>
             <option value="">C·D동 전체</option><option value="C">C동</option><option value="D">D동</option>
           </> : <><option value="A">A동</option><option value="B">B동</option></>}
         </select>
         <span className="block text-sm text-gray-600">변경하면 키오스크가 다시 시작됩니다.</span>
+      </label>}
+      {current.property === "property1" && <label className="block space-y-1">
+        <span className="font-medium">객실 안내 출발 위치</span>
+        <select className="flex h-10 w-full rounded-md border px-3" value={values.guideOrigin || ""} disabled={busy}
+          onChange={event => set("guideOrigin", event.target.value)}>
+          <option value="">{values.building === "D" ? "D동 1층 자동 선택" : "체크인 완료 화면에서 선택"}</option>
+          {values.building !== "D" && <>
+            <option value="C1">C동 필로티</option>
+            <option value="C2">C동 로비 (승강기 1층)</option>
+          </>}
+          {values.building !== "C" && <option value="D1">D동 1층</option>}
+        </select>
+        <span className="block text-sm text-gray-600">판매 범위는 그대로 유지됩니다. 변경하면 키오스크가 다시 시작됩니다.</span>
       </label>}
       <datalist id="kiosk-device-serial-ports">
         {current.serialPorts?.map(port => <option key={port.path} value={port.path}>{port.manufacturer}</option>)}

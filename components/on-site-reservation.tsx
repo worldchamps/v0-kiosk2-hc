@@ -71,6 +71,7 @@ function KioskHomeCanvas({ children }: { children: ReactNode }) {
 }
 
 interface OnSiteReservationProps {
+  guideScope?: import("@/lib/kiosk-scope").KioskScope
   onNavigate: (screen: string) => void
   location?: string
   building?: string | null
@@ -145,7 +146,7 @@ function getBookingDates(stayType: StayType) {
   }
 }
 
-export default function OnSiteReservation({ onNavigate, location, building, onUpdateSafeChange, onCardIdleChange, assistantOpen = false, onAssistantStepChange }: OnSiteReservationProps) {
+export default function OnSiteReservation({ onNavigate, location, building, guideScope, onUpdateSafeChange, onCardIdleChange, assistantOpen = false, onAssistantStepChange }: OnSiteReservationProps) {
   const [step, setStep] = useState<BookingStep>("stayType")
   useEffect(() => { onAssistantStepChange?.(step) }, [step, onAssistantStepChange])
   const [loading, setLoading] = useState(true)
@@ -1033,6 +1034,7 @@ export default function OnSiteReservation({ onNavigate, location, building, onUp
     return (
       <KioskProgressScreen steps={ON_SITE_PROGRESS_STEPS} currentStep={2}>
         <CheckInComplete
+          guideScope={guideScope}
           reservation={reservationData}
           revealedInfo={{
             roomNumber: reservationData.roomCode,

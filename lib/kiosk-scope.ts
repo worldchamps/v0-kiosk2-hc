@@ -2,6 +2,7 @@ import type { PropertyId } from "./property-utils"
 
 export type KioskBuilding = "A" | "B" | "C" | "D"
 export interface KioskScope {
+  guideOrigin?: "C1" | "C2" | "D1"
   property: PropertyId
   building: KioskBuilding | null
 }
@@ -13,9 +14,13 @@ export function getKioskScope(env: NodeJS.ProcessEnv = process.env): KioskScope 
   if (!/^property[1-4]$/.test(property)) throw new Error("키오스크 숙소 설정을 확인해 주세요.")
   const building = env.KIOSK_BUILDING
   if (property === "property1") {
-    if (!building) return { property, building: null }
+    const origin = env.KIOSK_GUIDE_ORIGIN
+    const guide: Pick<KioskScope, "guideOrigin"> =
+      (origin === "C1" || origin === "C2" || origin === "D1") && (!building || origin[0] === building)
+        ? { guideOrigin: origin } : {}
+    if (!building) return { property, building: null, ...guide }
     if (building !== "C" && building !== "D") throw new Error("property1 키오스크 PC 설정에 KIOSK_BUILDING은 비어 있거나 C 또는 D여야 합니다.")
-    return { property, building }
+    return { property, building, ...guide }
   }
   if (property !== "property3") return { property: property as PropertyId, building: null }
   if (building !== "A" && building !== "B") {

@@ -720,7 +720,7 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
         )}
 
         {currentScreen === "onSiteReservation" && (
-          <OnSiteReservation key={homeSessionKey} onNavigate={handleNavigate} location={kioskLocation} building={kioskScope.building} onUpdateSafeChange={setOnSiteUpdateSafe} onCardIdleChange={setOnSiteCardIdle} />
+          <OnSiteReservation key={homeSessionKey} onNavigate={handleNavigate} location={kioskLocation} building={kioskScope.building} guideScope={kioskScope} onUpdateSafeChange={setOnSiteUpdateSafe} onCardIdleChange={setOnSiteCardIdle} />
         )}
 
         {currentScreen === "reservationPayment" && collection && (
@@ -778,6 +778,7 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
         {currentScreen === "checkInComplete" && reservationData && (
           <KioskProgressScreen steps={RESERVATION_PROGRESS_STEPS} currentStep={2}>
             <CheckInComplete
+              guideScope={kioskScope}
               reservation={reservationData}
               revealedInfo={revealedInfo}
               kioskLocation={kioskLocation}

@@ -1,0 +1,133 @@
+/* Scoped to the check-in guide. All dimensions follow the kiosk's logical viewport. */
+.beach-guide, .beach-choice {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  font-family: Pretendard, "Malgun Gothic", sans-serif;
+  color: #142f4d;
+}
+.beach-guide {
+  overflow: hidden;
+  border: 1px solid #cfdeea;
+  border-radius: 25px;
+  background: #fff;
+  isolation: isolate;
+}
+.beach-guide .bg-title, .beach-guide .bg-controls, .beach-choice > div:first-of-type {
+  display: flex;
+  align-items: center;
+  gap: 1.6cqw;
+}
+.beach-guide .bg-title {
+  padding: 1.8cqw 2.3cqw;
+  font-size: clamp(15px,3.14cqw,32px);
+  line-height: 1.32;
+  font-weight: 700;
+  background: #122f51;
+  color: white;
+  word-break: keep-all;
+}
+.beach-guide .bg-title span {
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: #d7faf2;
+  color: #024b45;
+  font-size: .84em;
+  line-height: 1.5;
+  padding: .26em .65em;
+}
+.beach-guide .bg-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 45% 42%,#fff 22%,#edf3f6);
+}
+.beach-guide canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.beach-guide .bg-track { height: 5px; background: #dce6f3; }
+.beach-guide .bg-track > div {
+  height: 100%;
+  background: #0754d8;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.beach-guide .bg-controls {
+  padding: 1.4cqw 1.8cqw;
+  font-size: clamp(14px,2.5cqw,25px);
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+}
+.beach-guide button, .beach-choice button {
+  cursor: pointer;
+  background: #ecf2f8;
+  border: 1px solid #d4e1ed;
+  border-radius: 13px;
+  color: #142f4d;
+  font-weight: bold;
+  font-size: inherit;
+  padding: 0 2cqw;
+  min-height: clamp(44px,6.8cqw,69px);
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.beach-guide button[aria-label] {
+  font-size: 1.6em;
+  line-height: 1;
+  min-width: clamp(44px,7cqw,72px);
+}
+.beach-guide button:disabled { opacity: .4; cursor: default; }
+.beach-guide .bg-replay { background: #1156c7; border-color: transparent; color: #fff; margin-left: auto; }
+.beach-choice { gap: 16px; text-align: center; font-weight: bold; font-size: 26px; }
+.beach-choice > div:first-of-type { justify-content: center; }
+.beach-choice > button, .beach-choice > div > button { color: white; background: #1156c7; }
+.beach-choice .kiosk-complete-map-image { min-height: 0; }
+.kiosk-complete-screen:has(.beach-guide, .beach-choice) { padding-block: 28px; gap: 16px; }
+.kiosk-complete-screen:has(.beach-guide, .beach-choice) .kiosk-complete-room { min-height: 202px; padding: 22px; }
+@container (max-width: 520px) {
+  .beach-guide .bg-controls { gap: 5px; }
+  .beach-guide .bg-controls button { padding: 0 1.5cqw; }
+  .beach-guide .bg-title { padding: 12px; }
+}
+
+/* Allow for a separate card receipt and a print retry on short portrait screens. */
+@media (max-height: 1550px) {
+  .kiosk-complete-screen:has(.beach-guide, .beach-choice) {
+    padding: 16px 28px;
+    gap: 12px;
+    overflow-y: auto;
+  }
+  .kiosk-complete-screen:has(.beach-guide, .beach-choice) .kiosk-complete-header > span { display: none; }
+  .kiosk-complete-screen:has(.beach-guide, .beach-choice) .kiosk-complete-header h1 { font-size: 36px; }
+  .kiosk-complete-screen:has(.beach-guide, .beach-choice) .kiosk-complete-room {
+    min-height: 145px;
+    padding: 12px;
+  }
+  .kiosk-complete-screen:has(.beach-guide, .beach-choice) .kiosk-complete-room strong {
+    font-size: clamp(34px,6vw,58px);
+    text-align: center;
+  }
+  .kiosk-complete-screen:has(.beach-guide, .beach-choice) .kiosk-complete-notice {
+    min-height: 90px;
+    padding: 12px 20px;
+  }
+  .kiosk-complete-screen:has(.beach-guide, .beach-choice) .kiosk-complete-print-status {
+    min-height: 36px;
+    flex-wrap: wrap;
+  }
+  .kiosk-complete-screen:has(.beach-guide, .beach-choice) .kiosk-complete-actions,
+  .kiosk-complete-screen:has(.beach-guide, .beach-choice) .kiosk-complete-actions button {
+    min-height: 80px;
+  }
+  .kiosk-complete-screen:has(.beach-guide, .beach-choice) .kiosk-complete-actions button { grid-row: 1; font-size: 25px; }
+  .kiosk-complete-screen .beach-guide, .kiosk-complete-screen .beach-choice { min-height: 305px; }
+}

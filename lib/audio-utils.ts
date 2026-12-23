@@ -15,6 +15,7 @@ const AUDIO_FILES = {
     "https://jdpd8txarrh2yidl.public.blob.vercel-storage.com/CBuilding%20Guide-aLyl8nvSxR4nNxBHZ7PTRQVsBtjYJl.mp3",
   BUILDING_D_GUIDE:
     "https://jdpd8txarrh2yidl.public.blob.vercel-storage.com/DBuilding%20Guide-i4zaRn19m3BbOUWUQLUgF1k9EhcQAq.mp3",
+  BEACH_CHECK_IN_GUIDE: "/audio/beach-check-in-guide.mp3",
   D_111_115_GUIDE: "/audio/d111-115-check-in-guide.mp3",
   D_211_213_GUIDE: "/audio/d211-213-check-in-guide.mp3",
   D_215_216_GUIDE: "/audio/d215-216-check-in-guide.mp3",
@@ -310,9 +311,14 @@ export function playBuildingGuide(buildingType: string): void {
 }
 
 /**
- * D동 객실 그룹별 안내 음성을 우선 재생하고, 해당 음성이 없으면 건물 공통 안내를 재생합니다.
+ * 화면 경로 안내 중에는 안내지 수령과 입실 방법만 재생합니다.
  */
-export function playCheckInGuide(roomNumber: string, buildingType: string): void {
+export function playCheckInGuide(roomNumber: string, buildingType: string, useScreenDirections = false): void {
+  // The older D clips assume the guest is outside at the upper car park.
+  if (useScreenDirections) {
+    playAudio("BEACH_CHECK_IN_GUIDE")
+    return
+  }
   const roomGuide = D_ROOM_GUIDE_BY_ROOM[roomNumber.trim().toUpperCase()]
 
   if (roomGuide) {

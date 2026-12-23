@@ -193,3 +193,23 @@ test('IPC service requires administrator authorization and only writes after val
   assert.equal(writes, 1)
   assert.equal(stored.env.TOSS_FRONT_SERIAL_PATH, 'COM8')
 })
+
+test('guide origin is local to C/D and does not change sales scope or restart during payment', () => {
+  let stored = config('property1'), restarts = 0, idle = false
+  const service = createDeviceSettings({ enabled: () => true, authorize: () => ({ success: true }),
+    readConfig: () => stored, writeConfig: next => { stored = next }, isIdle: () => idle, restart: () => { restarts++ } })
+  const input = { password: 'correct', values: { ...view(stored).values, guideOrigin: 'C2' } }
+  assert.equal(service.save({}, input).success, false)
+  assert.equal(restarts, 0)
+  idle = true
+  assert.equal(service.save({}, input).success, true)
+  assert.equal(view(stored).values.guideOrigin, 'C2')
+  assert.equal(stored.env.KIOSK_BUILDING, '')
+  assert.equal(restarts, 1)
+  assert.equal(service.save({}, input).success, true)
+  assert.equal(restarts, 1)
+  assert.throws(() => updatedConfig(stored, { ...input.values, building: 'D' }), /출발 위치/)
+  assert.throws(() => updatedConfig(stored, { ...input.values, guideOrigin: 'D2' }), /출발 위치/)
+  const other = config('property3')
+  assert.throws(() => updatedConfig(other, { ...view(other).values, guideOrigin: 'C1' }), /출발 위치/)
+})

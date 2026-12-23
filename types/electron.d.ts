@@ -27,6 +27,7 @@ export interface TossFrontQrResult {
 }
 
 export interface KioskDeviceSettingsValues {
+  guideOrigin?: string
   building: string
   tossTransport: "auto" | "serial" | "websocket"
   tossSerialPath: string

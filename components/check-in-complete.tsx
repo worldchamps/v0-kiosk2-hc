@@ -4,6 +4,8 @@ import { Check, ReceiptText, MapPin } from "lucide-react"
 import { useEffect, useState, useRef } from "react"
 import { printReceipt, getPrinterModel } from "@/lib/printer-utils-unified"
 import Image from "next/image"
+import BeachRoomGuide from "@/components/beach-room-guide"
+import type { KioskScope } from "@/lib/kiosk-scope"
 import { getBuildingZoomImagePath } from "@/lib/location-utils"
 import type { KioskLocation } from "@/lib/location-utils"
 import { playCheckInGuide, stopAllAudio } from "@/lib/audio-utils"
@@ -18,6 +20,7 @@ interface CheckInCompleteProps {
     password: string
     floor: string
   }
+  guideScope?: KioskScope
   kioskLocation?: KioskLocation
   onNavigate?: (screen: string) => void
   isPopupMode?: boolean
@@ -28,6 +31,7 @@ export default function CheckInComplete({
   reservation,
   revealedInfo,
   kioskLocation,
+  guideScope,
   onNavigate,
   isPopupMode = false,
   assistantOpen = false,
@@ -52,10 +56,13 @@ export default function CheckInComplete({
     console.log(`[CheckInComplete] ${message}`)
   }
 
-  const roomNumber = revealedInfo?.roomNumber || reservation?.roomNumber || ""
+  const roomNumber = String(revealedInfo?.roomNumber || reservation?.roomNumber || "")
   const cardDelivery = reservation?.cardDelivery
   const changeOwed = reservation?.payment?.changeOwed
-  const buildingZoomImagePath = getBuildingZoomImagePath(roomNumber)
+  // The D photo directions begin at the upper car park, even for ground-floor rooms.
+  const beachCD = guideScope?.property === "property1"
+  const buildingZoomImagePath = beachCD && /^D[ -]?\d{3}$/i.test(roomNumber.trim())
+    ? "/building-d-zoom.png" : getBuildingZoomImagePath(roomNumber)
 
   const getBuildingType = (): string => {
     if (!roomNumber || roomNumber.length === 0) return ""
@@ -115,7 +122,8 @@ export default function CheckInComplete({
 
       audioTimerRef.current = setTimeout(() => {
         logDebug(`Playing check-in guide audio for ${roomNumber || buildingType}`)
-        playCheckInGuide(roomNumber, buildingType)
+        playCheckInGuide(roomNumber, buildingType,
+          beachCD && (buildingType === "D" || buildingType === "C"))
         setAudioPlayed(true)
       }, 1000)
     } else {
@@ -341,21 +349,24 @@ export default function CheckInComplete({
         </div>
       </section>
 
-      <section className="kiosk-complete-map">
-        <div>
-          <MapPin aria-hidden="true" />
-          <h2>{buildingName} 위치</h2>
-        </div>
-        <div className="kiosk-complete-map-image">
-          <Image
-            src={buildingZoomImagePath || "/placeholder.svg"}
-            alt={`${buildingName} 건물 위치`}
-            fill
-            className="object-contain"
-            priority
-          />
-        </div>
-      </section>
+      <BeachRoomGuide scope={cardDelivery && !cardDelivery.success ? undefined : guideScope}
+        room={roomNumber} compact={isPopupMode} paused={assistantOpen}>
+        <section className="kiosk-complete-map">
+          <div>
+            <MapPin aria-hidden="true" />
+            <h2>{buildingName} 위치</h2>
+          </div>
+          <div className="kiosk-complete-map-image">
+            <Image
+              src={buildingZoomImagePath || "/placeholder.svg"}
+              alt={`${buildingName} 건물 위치`}
+              fill
+              className="object-contain"
+              priority
+            />
+          </div>
+        </section>
+      </BeachRoomGuide>
 
       <div className={`kiosk-complete-print-status is-${printStatus}`}>
         {printStatus === "printing" && "객실 안내지를 인쇄하고 있습니다."}
