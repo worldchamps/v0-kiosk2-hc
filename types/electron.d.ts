@@ -28,6 +28,7 @@ export interface TossFrontQrResult {
 
 export interface KioskDeviceSettingsValues {
   guideOrigin?: string
+  soundVolume?: string
   building: string
   tossTransport: "auto" | "serial" | "websocket"
   tossSerialPath: string
@@ -106,6 +107,7 @@ export interface ElectronAPI {
   }
   setUpdateSafe: (safe: boolean) => void
   getAppVersion?: () => string
+  ensureSound?: () => void
   // 환경 설정
   getPropertyId: () => Promise<string>
   getOverlayMode: () => Promise<boolean>

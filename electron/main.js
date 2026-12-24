@@ -19,6 +19,7 @@ const { createPaymentRecovery } = require("./payment-recovery")
 const { createOperationsReporter, verifyRecoveryCommand } = require("./kiosk-operations")
 const { deviceFiles } = require("./device-setup")
 const { createDeviceSettings } = require("./device-settings")
+const { createSoundGuard } = require("./sound-guard")
 const { hardwareProfile, cashBackend, cashPayoutUnit } = require("./cash-device-profile")
 const { createCardKeyStore } = require("./card-key-store")
 const { createCardKeyService, enabled: cardDispenserEnabled } = require("./card-key-service")
@@ -193,7 +194,14 @@ const deviceSettings = createDeviceSettings({
   },
 })
 ipcMain.handle("device-settings:read", (event, password) => deviceSettings.read(event, password))
-ipcMain.handle("device-settings:save", (event, input) => deviceSettings.save(event, input))
+ipcMain.handle("device-settings:save", (event, input) => {
+  const result = deviceSettings.save(event, input)
+  if (result.success && input.values.soundVolume) {
+    process.env.KIOSK_SOUND_VOLUME = input.values.soundVolume
+    soundGuard.ensure()
+  }
+  return result
+})
 
 process.env.CARD_BRIDGE_TOKEN = require('node:crypto').randomBytes(32).toString('hex')
 let cardRendererIdle = false
@@ -251,6 +259,14 @@ if (!hardwareProfile(KIOSK_PROPERTY_ID, process.env.KIOSK_BUILDING, process.env)
   console.error('[HARDWARE] Invalid KIOSK_HARDWARE; cash, printer and card devices disabled')
 }
 let bridgeDevices = []
+// An unconfigured development PC falls back to property3; leave its volume alone.
+const soundGuard = createSoundGuard({ property: process.env.KIOSK_PROPERTY_ID, env: process.env, bridge: hardwareBridge })
+ipcMain.on('sound:ensure', event => {
+  try {
+    if (event.senderFrame === event.sender.mainFrame && new URL(event.senderFrame.url).origin === 'http://localhost:3000') soundGuard.ensure()
+  } catch { /* Ignore foreign frames. */ }
+})
+setInterval(() => soundGuard.ensure(), 30000).unref()
 const KIOSK_WINDOW_MODE = process.env.KIOSK_WINDOW_MODE === "true"
 const isDev = !app.isPackaged && process.env.NODE_ENV !== "production"
 const useKioskChrome = KIOSK_WINDOW_MODE || !isDev

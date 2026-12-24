@@ -1,8 +1,9 @@
 const PORT = /^COM[1-9]\d{0,2}$/i
 const { supportsCardKey } = require('./card-key-service')
 const { hardwareProfile, usesIntegratedCash } = require('./cash-device-profile')
+const { CHOICES: SOUND_CHOICES, soundVolume } = require('./sound-guard')
 const FIELDS = [
-  'building', 'guideOrigin',
+  'building', 'guideOrigin', 'soundVolume',
   'tossTransport', 'tossSerialPath', 'tossSerialBaudRate', 'tossWsUrl', 'tossPairingKey',
   'printerPort', 'acceptorPort', 'dispenserPort', 'bac2400Port', 'sam4sPrinterName', 'woosimPrinterName',
   'cardDispenserPort', 'cardDispenserAddress', 'cardDispenserEnabled',
@@ -19,6 +20,7 @@ function view(config) {
     values: {
       building: ['property1', 'property3'].includes(config.property) ? env.KIOSK_BUILDING || '' : '',
       guideOrigin: config.property === 'property1' ? env.KIOSK_GUIDE_ORIGIN || '' : '',
+      soundVolume: soundVolume(config.property, env),
       tossTransport: env.TOSS_FRONT_TRANSPORT || 'auto',
       tossSerialPath: env.TOSS_FRONT_SERIAL_PATH || '',
       tossSerialBaudRate: env.TOSS_FRONT_SERIAL_BAUD_RATE || '115200',
@@ -39,8 +41,9 @@ function view(config) {
 
 function updatedConfig(config, input) {
   if (!config?.registered || !/^property[1-4]$/.test(config.property || '')) throw new Error('등록된 키오스크 설정을 확인할 수 없습니다.')
-  if (input && typeof input === 'object' && !Array.isArray(input) && !Object.hasOwn(input, 'guideOrigin')) {
-    input = { ...input, guideOrigin: view(config).values.guideOrigin }
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    const { guideOrigin, soundVolume } = view(config).values
+    input = { guideOrigin, soundVolume, ...input }
   }
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
     Object.keys(input).some(key => !FIELDS.includes(key)) || FIELDS.some(key => typeof input[key] !== 'string')) {
@@ -53,6 +56,7 @@ function updatedConfig(config, input) {
     !['C1', 'C2', 'D1'].includes(values.guideOrigin) || (values.building && values.guideOrigin[0] !== values.building))) {
     throw new Error('판매 동에 맞는 객실 안내 출발 위치를 선택해주세요.')
   }
+  if (!SOUND_CHOICES.includes(values.soundVolume)) throw new Error('안내 음성 볼륨을 선택해주세요.')
   const profile = hardwareProfile(config.property, config.env?.KIOSK_BUILDING, config.env)
   if (!profile) throw new Error('KIOSK_HARDWARE 장비 설정을 확인해주세요.')
   const cardSupported = supportsCardKey(config.property, values.building, { ...config.env, KIOSK_HARDWARE: profile })
@@ -94,6 +98,7 @@ function updatedConfig(config, input) {
   }
   const env = { ...config.env,
     KIOSK_BUILDING: values.building,
+    KIOSK_SOUND_VOLUME: values.soundVolume,
     TOSS_FRONT_TRANSPORT: values.tossTransport,
     TOSS_FRONT_SERIAL_PATH: values.tossSerialPath,
     TOSS_FRONT_SERIAL_BAUD_RATE: String(Number(values.tossSerialBaudRate)),

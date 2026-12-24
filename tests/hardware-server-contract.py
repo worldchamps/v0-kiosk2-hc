@@ -311,6 +311,40 @@ class HardwareContracts(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(printer.cut_paper())
         self.assertFalse(printer.send_command(b"abc"))
 
+    def test_speaker_is_only_corrected_when_muted_or_at_another_volume(self):
+        from sound import ensure_sound
+        for level, muted, changed in ((0.7, False, False), (0.7, True, True), (0.0, False, True), (1.0, True, True)):
+            with self.subTest(level=level, muted=muted):
+                output = Mock(get=Mock(return_value=(level, muted)))
+                speaker = Mock()
+                speaker.return_value = type("Speaker", (), {"__enter__": lambda _self: output, "__exit__": lambda *_: False})()
+                self.assertIs(ensure_sound(70, speaker), changed)
+                self.assertEqual(output.set_level.called, level != 0.7)
+                self.assertEqual(output.unmute.called, muted)
+        for invalid in (None, True, "70", 0, 101, 70.5):
+            with self.assertRaises(ValueError):
+                ensure_sound(invalid, Mock(side_effect=AssertionError("no audio access")))
+
+    async def test_sound_failure_or_stuck_driver_never_delays_device_commands(self):
+        release = asyncio.Event()
+        calls = []
+
+        async def stuck(_function, volume):
+            calls.append(volume)
+            await release.wait()
+            raise OSError("no speaker")
+
+        client = FakeClient([json.dumps({"type": "sound_ensure", "volume": 70}),
+                             json.dumps({"type": "sound_ensure", "volume": 70}), '{"type":"ping"}'])
+        with patch.object(server.asyncio, "to_thread", stuck):
+            await asyncio.wait_for(server.handle_client(client), 2)
+            await asyncio.sleep(0)
+            self.assertEqual(client.sent, [{"type": "pong"}])
+            self.assertEqual(calls, [70])
+            release.set()
+            await server.sound_task
+        self.assertEqual(server.sound_error, "no speaker")
+
     async def test_malformed_messages_do_not_kill_the_connection(self):
         client = FakeClient(["[]", '"text"', "null", "{broken", '{"type":"ping"}'])
         await server.handle_client(client)

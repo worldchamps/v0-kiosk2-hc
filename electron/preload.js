@@ -43,6 +43,7 @@ if (publicConfig?.propertyId) {
 contextBridge.exposeInMainWorld("electronAPI", {
   setUpdateSafe: (safe) => { updateSafe = safe === true; reportUpdateState() },
   getAppVersion: () => publicConfig?.version || "",
+  ensureSound: () => ipcRenderer.send("sound:ensure"),
   // 환경 설정
   getPropertyId: () => ipcRenderer.invoke("get-property-id"),
   getOverlayMode: () => ipcRenderer.invoke("get-overlay-mode"),

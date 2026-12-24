@@ -103,6 +103,15 @@ function createAudioElement(key: string, url: string): HTMLAudioElement {
   return audio
 }
 
+// 직원이나 Windows가 소리를 꺼 두었어도 안내 음성이 들리도록 스피커를 다시 맞춥니다.
+function ensureSpeaker(): void {
+  try {
+    window.electronAPI?.ensureSound?.()
+  } catch {
+    // 볼륨 조정 실패로 음성 재생을 막지 않습니다.
+  }
+}
+
 let audioUnlocked = false
 
 let bgmPlaying = false
@@ -213,6 +222,8 @@ function waitForAudioReady(audio: HTMLAudioElement, key: string): Promise<void> 
 export async function playAudio(audioKey: keyof typeof AUDIO_FILES): Promise<void> {
   try {
     console.log(`[v0] ========== playAudio(${audioKey}) called ==========`)
+
+    ensureSpeaker()
 
     // 이미 재생 중인 모든 오디오 중지 (BGM 제외)
     stopAllAudio(false)
@@ -533,6 +544,7 @@ export async function playIdleWelcome(): Promise<void> {
 
   try {
     console.log("[v0] Playing idle welcome audio")
+    ensureSpeaker()
 
     // 캐시에 없으면 새로 생성
     if (!audioCache["IDLE_WELCOME"]) {

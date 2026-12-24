@@ -41,6 +41,8 @@ export default function DeviceSettings() {
       setCurrent(null)
       setValues(null)
       setMessage("장비 설정을 저장했습니다. 진행 중인 거래가 끝난 뒤 설치형 앱을 정상 종료하고 다시 실행하면 적용됩니다.")
+      const changed = (Object.keys(values) as (keyof KioskDeviceSettingsValues)[]).filter(key => values[key] !== current?.values?.[key])
+      if (changed.length === 1 && changed[0] === "soundVolume") setMessage("안내 음성 볼륨을 저장하고 바로 적용했습니다.")
       if (values.guideOrigin !== current?.values?.guideOrigin) setMessage("객실 안내 출발 위치를 저장했습니다. 키오스크가 다시 시작됩니다.")
       if (values.building !== current?.building) setMessage("판매 동을 저장했습니다. 키오스크가 다시 시작됩니다.")
     } catch {
@@ -93,6 +95,15 @@ export default function DeviceSettings() {
         </select>
         <span className="block text-sm text-gray-600">판매 범위는 그대로 유지됩니다. 변경하면 키오스크가 다시 시작됩니다.</span>
       </label>}
+      <label className="block space-y-1">
+        <span className="font-medium">안내 음성 볼륨</span>
+        <select className="flex h-10 w-full rounded-md border px-3" value={values.soundVolume || "off"} disabled={busy}
+          onChange={event => set("soundVolume", event.target.value)}>
+          <option value="off">Windows 설정 그대로</option>
+          {[30, 40, 50, 60, 70, 80, 90, 100].map(volume => <option key={volume} value={String(volume)}>{volume}%</option>)}
+        </select>
+        <span className="block text-sm text-gray-600">볼륨을 고르면 Windows 음소거를 풀고 이 크기를 계속 유지합니다. 저장하면 바로 적용됩니다.</span>
+      </label>
       <datalist id="kiosk-device-serial-ports">
         {current.serialPorts?.map(port => <option key={port.path} value={port.path}>{port.manufacturer}</option>)}
       </datalist>

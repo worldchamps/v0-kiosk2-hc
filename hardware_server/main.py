@@ -15,6 +15,7 @@ from dispenser import OnePlusDispenser
 from printer import BixolonPrinter
 from card_dispenser import CardDispenser, card_enabled
 from hardware_profile import hardware_profile
+from sound import ensure_sound
 
 logging.basicConfig(
     level=logging.INFO,
@@ -98,6 +99,8 @@ if card_enabled(os.environ) and len(CARD_BRIDGE_TOKEN) == 64:
 
 connected_clients = set()
 card_tasks = set()
+sound_task = None
+sound_error = None
 shutdown_event = None
 
 
@@ -130,6 +133,20 @@ async def handle_card_command(websocket, message):
         await websocket.send(json.dumps({"type": "card_result", "requestId": request_id, **result}))
     except Exception:
         logger.warning("Card operation result unavailable; operator inspection required")
+
+
+async def handle_sound(volume):
+    """Runs beside device commands; a stuck audio driver must not delay cash or cards."""
+    global sound_error
+    try:
+        if await asyncio.to_thread(ensure_sound, volume):
+            logger.info("Speaker restored to %s%%", volume)
+        sound_error = None
+    except Exception as exc:
+        # No speaker or no audio service repeats every check, so log each cause once.
+        if str(exc) != sound_error:
+            sound_error = str(exc)
+            logger.warning("Speaker check failed: %s", exc)
 
 
 async def broadcast(message):
@@ -212,6 +229,7 @@ async def poll_bac2400_payout():
 
 
 async def handle_client(websocket, *args):
+    global sound_task
     connected_clients.add(websocket)
     logger.info(f"Client connected. Total clients: {len(connected_clients)}")
     try:
@@ -227,6 +245,11 @@ async def handle_client(websocket, *args):
                     task = asyncio.create_task(handle_card_command(websocket, msg))
                     card_tasks.add(task)
                     task.add_done_callback(card_tasks.discard)
+                    continue
+
+                if cmd_type == "sound_ensure":
+                    if sound_task is None or sound_task.done():
+                        sound_task = asyncio.create_task(handle_sound(msg.get("volume")))
                     continue
 
                 if HARDWARE_PROFILE is None and cmd_type not in ("ping", "printer_status", "shutdown"):
