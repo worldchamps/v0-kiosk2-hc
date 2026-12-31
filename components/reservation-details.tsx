@@ -10,7 +10,7 @@ import { getRoomImagePath, checkImageExists } from "@/lib/room-utils"
 import { playAudio } from "@/lib/audio-utils"
 import { useIdleTimer } from "@/hooks/use-idle-timer"
 import { type KioskLocation, getLocationTitle } from "@/lib/location-utils"
-import { getKioskPropertyId, propertyUsesElectron } from "@/lib/property-utils"
+import { getKioskPropertyId, propertyUsesElectron, roomUsesPassword } from "@/lib/property-utils"
 import SmokingPolicyDialog from "@/components/smoking-policy-dialog"
 
 interface Reservation {
@@ -280,25 +280,36 @@ export default function ReservationDetails({
                           </p>
                         </div>
 
-                        <div className={`rounded-xl border bg-red-50 ${isPopupMode ? "p-3" : "p-5"}`}>
-                          <p className={`font-bold text-gray-700 ${isPopupMode ? "text-base" : "text-[22px]"}`}>
-                            비밀번호
-                          </p>
-                          <div className="mt-2 flex items-center">
-                            <p className={`font-bold text-red-600 ${isPopupMode ? "text-xl" : "text-[30px]"}`}>
-                              {showPassword ? displayPassword : displayPassword.replace(/./g, "•")}
+                        {roomUsesPassword(displayRoomNumber, reservation.place) ? (
+                          <div className={`rounded-xl border bg-red-50 ${isPopupMode ? "p-3" : "p-5"}`}>
+                            <p className={`font-bold text-gray-700 ${isPopupMode ? "text-base" : "text-[22px]"}`}>
+                              비밀번호
                             </p>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="ml-2 h-8 w-8 p-0"
-                              onClick={() => setShowPassword(!showPassword)}
-                            >
-                              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                              <span className="sr-only">{showPassword ? "비밀번호 숨기기" : "비밀번호 보기"}</span>
-                            </Button>
+                            <div className="mt-2 flex items-center">
+                              <p className={`font-bold text-red-600 ${isPopupMode ? "text-xl" : "text-[30px]"}`}>
+                                {showPassword ? displayPassword : displayPassword.replace(/./g, "•")}
+                              </p>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="ml-2 h-8 w-8 p-0"
+                                onClick={() => setShowPassword(!showPassword)}
+                              >
+                                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                <span className="sr-only">{showPassword ? "비밀번호 숨기기" : "비밀번호 보기"}</span>
+                              </Button>
+                            </div>
                           </div>
-                        </div>
+                        ) : (
+                          <div className={`rounded-xl border bg-blue-50 ${isPopupMode ? "p-3" : "p-5"}`}>
+                            <p className={`font-bold text-gray-700 ${isPopupMode ? "text-base" : "text-[22px]"}`}>
+                              객실 키
+                            </p>
+                            <p className={`mt-2 font-bold text-blue-600 ${isPopupMode ? "text-xl" : "text-[30px]"}`}>
+                              키오스크에서 나오는 키를 가져가세요
+                            </p>
+                          </div>
+                        )}
                       </>
                     )}
                   </div>

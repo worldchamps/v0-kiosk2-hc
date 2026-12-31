@@ -37,6 +37,11 @@ export function getPropertyFromRoomNumber(roomNumber: string): PropertyId | null
   return null
 }
 
+/** 카리브(property2) 객실은 도어락 비밀번호 없이 키오스크에서 나오는 키로 입실한다. */
+export function roomUsesPassword(roomNumber: string, place = ""): boolean {
+  return (getPropertyFromRoomNumber(roomNumber) || getPropertyFromPlace(place)) !== "property2"
+}
+
 /**
  * Place 필드로부터 Property 감지
  */
