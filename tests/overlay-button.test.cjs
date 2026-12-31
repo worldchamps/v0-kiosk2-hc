@@ -5,9 +5,9 @@ const path = require('node:path')
 const vm = require('node:vm')
 const { EventEmitter } = require('node:events')
 
-function harness(property = 'property2', bounds = { x: -1280, y: 20, width: 1280, height: 720 }, { fsImpl, userData = '', shellThrows = false, deferClose = false } = {}) {
+function harness(property = 'property2', bounds = { x: -1280, y: 20, width: 1280, height: 720 }, { fsImpl, userData = '', shellThrows = false } = {}) {
   const shell = []
-  const windows = [], timers = new Set(), intervals = new Set(), ipcMain = new EventEmitter()
+  const windows = [], timers = new Set(), immediates = [], intervals = new Set(), ipcMain = new EventEmitter()
   class Window extends EventEmitter {
     constructor(options) {
       super(); this.options = options; this.visible = options.show !== false; this.focusCount = 0
@@ -23,16 +23,16 @@ function harness(property = 'property2', bounds = { x: -1280, y: 20, width: 1280
     isVisible() { return this.visible }
     showInactive() { this.visible = true }
     hide() { this.visible = false }
-    // Real Electron finishes close() a few tens of ms later; deferClose keeps that gap open.
-    close() { if (this.options.closable === false) return; this.closeCount = (this.closeCount || 0) + 1; if (!deferClose) this.destroy() }
-    destroy() { this.destroyed = true; this.emit('closed') }
+    // Electron 28 kills the whole app if a touch hit-test lands while close() tears the views down.
+    close() { if (this.options.closable === false) return; let kept = false; this.emit('close', { preventDefault() { kept = true } }); if (!kept) throw Error('0xc000041d: hit-test during close()') }
+    destroy() { if (this.destroyed) return; this.destroyed = true; this.emit('closed') }
     focus() { this.focusCount++ }
     setAlwaysOnTop() {} setVisibleOnAllWorkspaces() {} setIgnoreMouseEvents() {}
-    moveTop() { if (this.closeCount) throw Error('0xc000041d: moveTop on a closing window'); this.moveTopCount = (this.moveTopCount || 0) + 1 }
+    moveTop() { this.moveTopCount = (this.moveTopCount || 0) + 1 }
   }
   const context = { Buffer, module: { exports: {} }, __dirname: path.join(__dirname, '../electron'), global: {},
     process: { env: { NODE_ENV: 'production', KIOSK_PROPERTY_ID: property } }, console: { log() {}, error() {} },
-    setTimeout: fn => { timers.add(fn); return fn }, clearTimeout: fn => timers.delete(fn), setInterval: fn => { intervals.add(fn); return fn }, clearInterval: fn => intervals.delete(fn),
+    setTimeout: fn => { timers.add(fn); return fn }, clearTimeout: fn => timers.delete(fn), setImmediate: fn => immediates.push(fn), setInterval: fn => { intervals.add(fn); return fn }, clearInterval: fn => intervals.delete(fn),
     require: name => name === 'electron' ? { BrowserWindow: Window, ipcMain, screen: { getPrimaryDisplay: () => ({ bounds }) }, app: { getPath: () => userData } }
       : name === 'node:child_process' ? { execFile: (...args) => { if (shellThrows) throw Error('spawn EPERM'); shell.push(args) } }
       : name === 'node:fs' ? fsImpl || { appendFileSync() {} }
@@ -41,6 +41,7 @@ function harness(property = 'property2', bounds = { x: -1280, y: 20, width: 1280
   const api = context.module.exports, button = api.createOverlayButton()
   button.webContents.emit('did-finish-load')
   return { api, button, windows, context, intervals, timers, shell, tick: () => intervals.forEach(fn => fn()),
+    flush: () => immediates.splice(0).forEach(fn => fn()),
     send: (channel, window = button, frame = window.webContents.mainFrame) => ipcMain.emit(channel, { sender: window.webContents, senderFrame: frame }) }
 }
 
@@ -71,13 +72,13 @@ test('popup opens once from the visible button, and closes back to idle without 
   assert.equal(popup.focusCount, 1)
   h.send('close-popup') // Wrong sender cannot interrupt a check-in.
   assert.equal(popup.isDestroyed(), false)
-  h.send('close-popup', popup)
+  h.send('close-popup', popup); h.flush()
   assert.equal(h.button.visible, true)
   assert.equal(h.api.isIdleButtonSender(h.button.webContents), true)
   h.tick(); assert.equal(h.button.focusCount, 0)
   assert.deepEqual(h.button.sent.map(args => [...args]), [['kiosk:overlay-idle',true], ['kiosk:overlay-idle',false], ['kiosk:overlay-idle',true]])
   h.send('overlay-button-clicked')
-  h.send('checkin-complete', h.windows[2])
+  h.send('checkin-complete', h.windows[2]); h.flush()
   assert.equal(h.api.isIdleButtonSender(h.button.webContents), true)
 })
 
@@ -111,8 +112,8 @@ test('exit destroys the non-closable banner and its keeper, even while a popup i
     h.api.destroyOverlayButton(); h.api.destroyOverlayButton()
     assert.equal(h.button.isDestroyed(), true)
     assert.equal(h.intervals.size, 0)
-    if (popupOpen) h.windows[1].close()
-    assert.equal(h.intervals.size, 0, 'popup close cannot revive the destroyed banner')
+    if (popupOpen) assert.equal(h.windows[1].isDestroyed(), true, 'app.quit() must not close() an open popup')
+    assert.equal(h.intervals.size, 0, 'popup exit cannot revive the destroyed banner')
     assert.equal(h.api.getKioskPopup(), null)
     assert.equal(h.api.isIdleButtonSender(h.button.webContents), false)
   }
@@ -166,23 +167,27 @@ test('a blocked PowerShell probe never stops the Kariv banner from starting', ()
   assert.equal(h.api.isIdleButtonSender(h.button.webContents), true)
 })
 
-test('back from the Kariv popup never re-raises the closing window, then the banner returns', () => {
+test('back from the Kariv popup never uses close(), then the banner returns', () => {
   for (const channel of ['checkin-complete', 'close-popup']) {
-    const h = harness('property2', undefined, { deferClose: true })
+    const h = harness()
     h.send('overlay-button-clicked')
     const popup = h.windows[1]
     popup.webContents.emit('did-finish-load')
     h.tick()
-    assert(popup.moveTopCount > 0, 'open popup stays on top')
+    const raised = popup.moveTopCount
+    assert(raised > 0, 'open popup stays on top')
     h.send(channel, popup)
-    assert.equal(popup.closeCount, 1)
+    assert.equal(popup.isDestroyed(), false, 'the popup IPC handler returns before teardown')
     assert.equal(h.intervals.size, 0, 'keeper stopped before the window is torn down')
     assert.equal(h.api.getKioskPopup(), null, 'remote recovery cannot target the closing popup')
-    h.tick(); h.send(channel, popup) // a second tap during the close gap is ignored
-    popup.webContents.emit('did-finish-load') // late load cannot restart the keeper on the closing popup
+    h.send(channel, popup) // a second tap is ignored
+    popup.webContents.emit('did-finish-load') // late load cannot restart the keeper
+    assert.equal(h.intervals.size, 0)
     h.tick()
-    assert.equal(popup.closeCount, 1)
-    popup.destroy()
+    assert.equal(popup.moveTopCount, raised)
+    h.flush()
+    assert.equal(popup.isDestroyed(), true)
+    assert.equal(h.timers.size, 0)
     assert.equal(h.api.getKioskPopup(), null)
     assert.equal(h.api.isIdleButtonSender(h.button.webContents), true)
     assert.equal(h.intervals.size, 1)
@@ -190,18 +195,18 @@ test('back from the Kariv popup never re-raises the closing window, then the ban
   }
 })
 
-test('a popup whose close never completes is destroyed and the banner returns without an admin', () => {
-  const h = harness('property2', undefined, { deferClose: true })
-  h.send('overlay-button-clicked')
-  const popup = h.windows[1]
-  popup.webContents.emit('did-finish-load')
-  h.send('checkin-complete', popup)
-  assert.equal(popup.isDestroyed(), false)
-  assert.equal(h.api.isIdleButtonSender(h.button.webContents), false)
-  assert.equal(h.timers.size, 1, 'close fallback armed')
-  h.timers.forEach(fn => fn())
-  assert.equal(popup.isDestroyed(), true)
-  assert.equal(h.timers.size, 0)
-  assert.equal(h.api.isIdleButtonSender(h.button.webContents), true)
-  h.tick()
+test('Alt+F4 on the popup takes the same safe exit, and quitting mid-exit is harmless', () => {
+  for (const quit of [false, true]) {
+    const h = harness()
+    h.send('overlay-button-clicked')
+    const popup = h.windows[1]
+    popup.webContents.emit('did-finish-load')
+    popup.close()
+    assert.equal(popup.isDestroyed(), false)
+    if (quit) h.api.destroyOverlayButton()
+    h.flush()
+    assert.equal(popup.isDestroyed(), true)
+    assert.equal(h.api.isIdleButtonSender(h.button.webContents), !quit)
+    assert.equal(h.intervals.size, quit ? 0 : 1)
+  }
 })

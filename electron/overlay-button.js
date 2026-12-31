@@ -52,11 +52,8 @@ function logVisibleWindows() {
 const CHECK_INTERVAL = 100
 // 팝업이 이 시간 안에 뜨지 않으면 닫고 상시 버튼으로 돌아간다(관리자 없이 복귀).
 const POPUP_LOAD_LIMIT = 45000
-// close()가 이 시간 안에 끝나지 않으면 강제로 없애 배너를 돌려놓는다(destroy는 즉시 끝나 틈이 없다).
-const POPUP_CLOSE_LIMIT = 3000
 const topmostSet = new WeakSet()
-// 닫히는 중인 창은 순서를 건드리지 않는다. close() 후 실제 파기까지 수십 ms 동안 moveTop이 들어가면
-// Electron 28이 0xc000041d로 통째로 종료됐다(카리브 '돌아가기' 4회, 2026-10-30~12-03 이벤트 로그).
+// 닫기로 정한 창은 순서를 건드리지 않고 원격 복구 대상으로도 내주지 않는다.
 const closingWindows = new WeakSet()
 
 /**
@@ -113,6 +110,8 @@ function destroyOverlayButton() {
   stopTopmostKeeper()
   const button = overlayButton
   overlayButton = null
+  // 팝업이 열린 채 종료하면 app.quit()이 close()를 불러 closeKioskPopup과 같은 충돌이 난다.
+  if (kioskPopup && !kioskPopup.isDestroyed()) kioskPopup.destroy()
   // close() on a non-closable Windows window cancels app.quit().
   if (button && !button.isDestroyed()) button.destroy()
 }
@@ -284,6 +283,8 @@ function createKioskPopup() {
   })
   kioskPopup.loadURL(startUrl).catch(error => logPopup(`[OVERLAY_POPUP] loadURL failed: ${error.message}`))
 
+  // Alt+F4 등 다른 경로의 닫기도 안전한 파기로 돌린다.
+  popup.on("close", event => { event.preventDefault(); closeKioskPopup() })
   kioskPopup.on("closed", () => {
     logPopup(`[OVERLAY_POPUP] closed ${since()}`)
     stopTopmostKeeper()
@@ -333,20 +334,17 @@ for (const channel of ["checkin-complete", "close-popup"]) {
   })
 }
 
-// 최상위 유지 타이머를 먼저 멈춘 뒤 닫는다. 순서를 바꾸면 위의 종료 충돌이 다시 생긴다.
+// close()를 쓰지 않는다. Electron 28의 close()는 뷰를 먼저 파기해, 그 사이 터치 위치 판정(WM_NCHITTEST)이
+// 들어오면 View::GetTransformRelativeTo에서 0xc000041d로 앱 전체가 죽는다(electron/electron#50042와 같은 종류).
+// 카리브 '돌아가기' 때 난 충돌이며 2026-12-31 재현했다. 1.3.60의 moveTop 수정으로는 막지 못했고
+// 1.3.63까지 close()가 남아 있었다. destroy()로는 같은 조건에서 재현되지 않았다.
 function closeKioskPopup() {
   const popup = kioskPopup
   if (!popup || popup.isDestroyed() || closingWindows.has(popup)) return
   closingWindows.add(popup)
   stopTopmostKeeper()
-  const fallback = setTimeout(() => {
-    if (popup.isDestroyed()) return
-    logPopup("[OVERLAY_POPUP] close timeout, destroying popup")
-    popup.destroy()
-  }, POPUP_CLOSE_LIMIT)
-  fallback.unref?.()
-  popup.once("closed", () => clearTimeout(fallback))
-  popup.close()
+  // 이 함수를 부른 팝업의 IPC 처리가 끝난 다음 파기한다.
+  setImmediate(() => { if (!popup.isDestroyed()) popup.destroy() })
 }
 
 module.exports = {
