@@ -340,7 +340,7 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
 
   const handleModeChangeClick = async () => {
     if (remoteKeyBusy || paymentSession.isActive || checkInSubmitting.current || checkInPending) {
-      alert("진행 중인 결제/체크인 확인을 먼저 완료해주세요. 관리자 문의 010-5126-4644")
+      alert("진행 중인 결제/체크인 확인을 먼저 완료해주세요. 관리자 문의 010-2507-4644")
       return
     }
     if (await authenticate()) onChangeMode("web")
@@ -501,12 +501,12 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
           balance = undefined
           if (requiresPmsBalance(reservationData.bookingPlatform || "")) {
             definitiveFailure = cardPreflightFailed = true
-            throw new Error("결제 금액을 확인하지 못했습니다. 010-5126-4644로 연락 주세요.")
+            throw new Error("결제 금액을 확인하지 못했습니다. 010-2507-4644로 연락 주세요.")
           }
         }
         if (balance?.configured && balance.reason === "kiosk_payment_unresolved") {
           definitiveFailure = cardPreflightFailed = true
-          throw new Error("이전 결제를 확인 중입니다. 010-5126-4644로 연락 주세요.")
+          throw new Error("이전 결제를 확인 중입니다. 010-2507-4644로 연락 주세요.")
         }
         if (balance?.configured && balance.payable && balance.remaining > 0) {
           const requestId = "cash-" + window.crypto.randomUUID()
@@ -515,7 +515,7 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
           if (!startPayment(balance.remaining, { reservationId: reservationData.reservationId,
             roomNumber: reservationData.roomNumber, guestName: reservationData.guestName, purpose: "collection" })) {
             definitiveFailure = cardPreflightFailed = true
-            throw new Error("이전 결제를 확인 중입니다. 010-5126-4644로 연락 주세요.")
+            throw new Error("이전 결제를 확인 중입니다. 010-2507-4644로 연락 주세요.")
           }
           setCollection({ reservationId: reservationData.reservationId, remaining: balance.remaining,
             collected: balance.collected, cashAmount, requestId, charges: balance.charges ?? [] })
@@ -646,7 +646,7 @@ export default function KioskLayout({ onChangeMode, initialLocation }: KioskLayo
       }
       await handleCheckIn(adminOverride, { paid: true })
     } catch {
-      setError("결제 처리 확인이 필요합니다. 다시 결제하지 마시고 010-5126-4644로 연락 주세요.")
+      setError("결제 처리 확인이 필요합니다. 다시 결제하지 마시고 010-2507-4644로 연락 주세요.")
       setReturnHomeAfterError(true)
     } finally {
       collectionSubmitting.current = false

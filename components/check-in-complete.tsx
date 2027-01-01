@@ -320,12 +320,12 @@ export default function CheckInComplete({
       </header>
 
       {changeOwed > 0 && <p role="alert" className="rounded-xl border p-6 text-center text-2xl">
-        {`미지급 거스름돈 ${changeOwed.toLocaleString("ko-KR")}원 · 문의 010-5126-4644`}
+        {`미지급 거스름돈 ${changeOwed.toLocaleString("ko-KR")}원 · 문의 010-2507-4644`}
       </p>}
 
       {cardDelivery && <section role="status" className="rounded-xl border p-6 text-center text-2xl">
         <h2 className="text-3xl font-bold">{cardDelivery.success ? "객실 카드키를 수령했습니다" : "카드키 발급 확인이 필요합니다"}</h2>
-        <p>{cardDelivery.success ? "받으신 카드키를 객실 도어락에 대주세요." : `${cardFailure(cardDelivery)} 결제와 체크인은 완료되었습니다. 다시 결제하지 마세요. 관리자 문의 010-5126-4644`}</p>
+        <p>{cardDelivery.success ? "받으신 카드키를 객실 도어락에 대주세요." : `${cardFailure(cardDelivery)} 결제와 체크인은 완료되었습니다. 다시 결제하지 마세요. 관리자 문의 010-2507-4644`}</p>
       </section>}
 
       {revealedInfo && (

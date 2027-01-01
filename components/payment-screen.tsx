@@ -144,8 +144,8 @@ export default function PaymentScreen({
         payment.changeOwed = overpayment - returned
         payment.changeUncertain = result.dispensed === null
         setStatusMessage(payment.changeUncertain
-          ? `거스름돈 지급을 확인하지 못했습니다(최대 ${payment.changeOwed.toLocaleString()}원). 객실은 정상 배정됩니다. 010-5126-4644로 연락 주세요.`
-          : `거스름돈 ${payment.changeOwed.toLocaleString()}원을 드리지 못했습니다. 객실은 정상 배정됩니다. 010-5126-4644로 연락 주세요.`)
+          ? `거스름돈 지급을 확인하지 못했습니다(최대 ${payment.changeOwed.toLocaleString()}원). 객실은 정상 배정됩니다. 010-2507-4644로 연락 주세요.`
+          : `거스름돈 ${payment.changeOwed.toLocaleString()}원을 드리지 못했습니다. 객실은 정상 배정됩니다. 010-2507-4644로 연락 주세요.`)
         const report = window.electronAPI?.paymentRecovery?.reportChangeOwed
         if (report) await hardwareCallWithin(() => report({
           sessionStartTime: latestSession.current.sessionStartTime,

@@ -52,7 +52,7 @@ export default function PaymentRecoveryPanel({ disabled = false, customerMode = 
     finally { busyRef.current = false; setBusy(false) }
   }
   if (automaticCash) return <section role="status" className="rounded-xl bg-blue-50 p-6 text-2xl space-y-3">
-    <p>결제 기록을 보관하고 처음 화면으로 돌아갑니다. 결제 확인이 필요합니다. 연락처 010-5126-4644</p>
+    <p>결제 기록을 보관하고 처음 화면으로 돌아갑니다. 결제 확인이 필요합니다. 연락처 010-2507-4644</p>
     {error && <p className="text-lg text-red-700">{error}</p>}
   </section>
   if (customerMode) return <p role="status" className="text-xl">결제 기록은 보관됩니다. 결제·반환 확인 전에는 다시 결제하지 마세요.</p>

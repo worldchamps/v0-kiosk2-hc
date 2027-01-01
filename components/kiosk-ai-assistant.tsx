@@ -203,7 +203,7 @@ export default function KioskAiAssistant({ open, onOpenChange, screen, roomNumbe
         <div className="kiosk-ai-shortcuts">
           <div className="kiosk-ai-shortcuts-head">
             <h3>자주 묻는 질문</h3>
-            <a href="tel:01051264644"><Phone aria-hidden="true" />직원 문의 <strong>010-5126-4644</strong></a>
+            <a href="tel:01025074644"><Phone aria-hidden="true" />직원 문의 <strong>010-2507-4644</strong></a>
           </div>
           <div className="kiosk-ai-suggestions">{suggestedQuestions(screen).map(item =>
             <button type="button" key={item} disabled={busy || voice.active} onClick={() => void ask(item)}><QuestionIcon text={item} /><span>{item}</span></button>)}</div>
@@ -224,10 +224,10 @@ export default function KioskAiAssistant({ open, onOpenChange, screen, roomNumbe
           {waiting && !answer && !voice.caption && <div className="kiosk-ai-message kiosk-ai-message-bot"><Bot aria-hidden="true" /><p className="kiosk-ai-progress" role="status"><span className="kiosk-ai-dots" aria-hidden="true"><i /><i /><i /></span>안내를 준비하고 있어요…</p></div>}
           <div ref={chatEndRef} />
         </div>
-        {/직원에게 연락/.test(answer) && <p className="kiosk-ai-staff-contact">직원 연락: 010-5126-4644</p>}
+        {/직원에게 연락/.test(answer) && <p className="kiosk-ai-staff-contact">직원 연락: 010-2507-4644</p>}
         {error && <div className="kiosk-ai-error" role="alert"><p>{error}</p><div>
           {/음성|마이크|질문을 잘 듣/.test(error) && <button type="button" onClick={() => { setError(""); if (voice.active) voice.stop(); void voice.start() }}>다시 말씀하기</button>}
-          <a href="tel:01051264644"><Phone aria-hidden="true" />직원 문의 010-5126-4644</a>
+          <a href="tel:01025074644"><Phone aria-hidden="true" />직원 문의 010-2507-4644</a>
         </div></div>}
       </div>
       <form className="kiosk-ai-input" onSubmit={event => { event.preventDefault(); void ask(input) }}>

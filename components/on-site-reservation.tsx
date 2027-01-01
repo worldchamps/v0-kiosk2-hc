@@ -413,7 +413,7 @@ export default function OnSiteReservation({ onNavigate, location, building, guid
         if (isCollectionRecorded(status)) completePayment()
         else {
           savePendingBooking({ ...booking, lastStatus: status })
-          setBookingError("결제는 완료되었으나 수금 기록을 확인하지 못했습니다. 010-5126-4644")
+          setBookingError("결제는 완료되었으나 수금 기록을 확인하지 못했습니다. 010-2507-4644")
         }
         return
       }
@@ -438,7 +438,7 @@ export default function OnSiteReservation({ onNavigate, location, building, guid
         setStep("complete")
         void fetchAvailableRooms(false)
       } else if (queryOnly || data.canCancelPayment === true && !data.pending) {
-        if (!queryOnly) requireRecovery("예약이 완료되지 않았습니다. 결제 확인이 필요합니다. 연락처 010-5126-4644")
+        if (!queryOnly) requireRecovery("예약이 완료되지 않았습니다. 결제 확인이 필요합니다. 연락처 010-2507-4644")
         setBookingError(data.error || "결제 확인이 필요합니다.")
       } else {
         setBookingError(data.error || "예약 처리 결과를 아직 확인하지 못했습니다. 다시 결제하지 말고 처리 결과를 확인해주세요.")
@@ -501,7 +501,7 @@ export default function OnSiteReservation({ onNavigate, location, building, guid
         <Button className="h-24 w-full text-2xl" disabled={submitting} onClick={() => submitPendingBooking(paymentSession.pendingBooking!, true)}>
           {submitting ? "처리 결과 확인 중..." : "기존 결제 처리 결과 다시 확인"}
         </Button>}
-      <p className="text-2xl">결제 확인이 필요합니다. 연락처 010-5126-4644</p>
+      <p className="text-2xl">결제 확인이 필요합니다. 연락처 010-2507-4644</p>
       <p className="text-xl">5초 후 처음 화면으로 돌아갑니다.</p>
       <PaymentRecoveryPanel customerMode disabled={submitting} allowPending={bookingChecked} onResolved={() => {
         requestIdRef.current = ""
@@ -558,7 +558,7 @@ export default function OnSiteReservation({ onNavigate, location, building, guid
           <p>
             <Phone aria-hidden="true" />
             <span>기계 고장 및 문의</span>
-            <strong>010-5126-4644</strong>
+            <strong>010-2507-4644</strong>
           </p>
         </section>
 
@@ -594,7 +594,7 @@ export default function OnSiteReservation({ onNavigate, location, building, guid
           {paymentNotice && <div className="kiosk-stay-status" role="alert"><p>{paymentNotice}</p></div>}
           {hasPaymentProblem && <div className="kiosk-stay-status" role="alert">
             <div>
-              <p>이전 결제 확인 중으로 새 결제는 잠시 중단됩니다. 예약 조회는 이용하실 수 있습니다. 문의 010-5126-4644</p>
+              <p>이전 결제 확인 중으로 새 결제는 잠시 중단됩니다. 예약 조회는 이용하실 수 있습니다. 문의 010-2507-4644</p>
               {paymentSession.pendingBooking && !paymentSession.pendingBooking.cancellationStarted && !storageError &&
                 <Button disabled={submitting} onClick={() => submitPendingBooking(paymentSession.pendingBooking!, true)}>
                   {submitting ? "처리 결과 확인 중..." : "기존 결제 처리 결과 다시 확인"}
@@ -618,7 +618,7 @@ export default function OnSiteReservation({ onNavigate, location, building, guid
           {!roomsError && !loading && availableRoomTypes.length === 0 && (
             <div className="kiosk-stay-status" role="status">
               <Phone aria-hidden="true" />
-              <p>현재 판매 가능한 객실이 없습니다. 문의 010-5126-4644</p>
+              <p>현재 판매 가능한 객실이 없습니다. 문의 010-2507-4644</p>
             </div>
           )}
 

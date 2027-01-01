@@ -500,7 +500,7 @@ test('receipt without change owed remains byte-identical to 1.3.43; unpaid chang
   const crypto = require('node:crypto'), receipts = require('../electron/sam4s-receipt')
   const hash = value => crypto.createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex')
   const data = { hotelName: 'THE BEACH STAY', roomNumber: 'D212', password: '1234', checkInDate: '2026-10-14', checkOutDate: '2026-10-15' }
-  const note = '미지급 거스름돈 20,000원 · 문의 010-5126-4644'
+  const note = '미지급 거스름돈 20,000원 · 문의 010-2507-4644'
   const html = receipts.buildSam4sReceiptHtml(data), lines = receipts.buildSam4sPrintLines(data)
   // Baselines captured from HEAD 6428347 with the same input, before this change.
   assert.equal(hash(html), '19afc8f240c20890262ff10844d513cd9e9486fffcc2303d6743baf4ec6807e7')

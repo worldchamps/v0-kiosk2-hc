@@ -923,7 +923,7 @@ test('room-pending lookup says the booking exists, skips not-found audio, and re
     '@/lib/location-utils': { getLocationTitle: () => 'B' }, '@/lib/audio-utils': { playAudio: key => audio.push(key) }, '@/lib/property-utils': {} },
     { setInterval() {}, clearInterval() {}, setTimeout(fn, ms) { timers.push({ fn, ms }) }, clearTimeout() {} });
   h.render({ kioskLocation: 'B', roomPending: true, onNavigate: screen => navigated.push(screen), onRecheck() {} }); for (const effect of h.effects) effect();
-  assert(h.visible('객실 배정 대기')); assert(h.visible('아직 객실이 배정되지 않았습니다')); assert(h.visible('010-5126-4644'));
+  assert(h.visible('객실 배정 대기')); assert(h.visible('아직 객실이 배정되지 않았습니다')); assert(h.visible('010-2507-4644'));
   assert(!h.visible('예약 확인 불가')); assert(!h.visible('다른 날짜에 예약')); assert.deepEqual(audio, []);
   // Unattended: no one has to touch the screen for it to go back.
   assert.equal(timers[0].ms, 30000); timers[0].fn(); assert.deepEqual(navigated, ['standby']);
@@ -1639,7 +1639,7 @@ test('change owed completion displays the contact line, passes receipt data, and
     await new Promise(resolve => setImmediate(resolve)); h.render(props)
     assert.equal(printed.length, 1)
     assert.equal(Object.hasOwn(printed[0], 'changeOwed'), !!payment)
-    if (payment) { assert.equal(printed[0].changeOwed, payment.changeOwed); assert(h.visible(`미지급 거스름돈 ${payment.changeOwed.toLocaleString()}원 · 문의 010-5126-4644`)) }
+    if (payment) { assert.equal(printed[0].changeOwed, payment.changeOwed); assert(h.visible(`미지급 거스름돈 ${payment.changeOwed.toLocaleString()}원 · 문의 010-2507-4644`)) }
     else assert(!h.visible('미지급 거스름돈'))
     timers.find(timer => timer.ms === 25000).fn(); assert.deepEqual(navigation, ['standby'])
   }
